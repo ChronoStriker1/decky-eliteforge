@@ -1,0 +1,117 @@
+"""Backend RPC tests for main.py with a stubbed decky module."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import sys
+import tempfile
+import types
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class PluginBackendTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.emitted: list[tuple[str, object]] = []
+
+        decky_stub = types.ModuleType("decky")
+        decky_stub.DECKY_PLUGIN_DIR = ROOT  # type: ignore[attr-defined]
+        decky_stub.DECKY_PLUGIN_SETTINGS_DIR = os.path.join(self.tmp.name, "settings")  # type: ignore[attr-defined]
+        decky_stub.DECKY_USER_HOME = self.tmp.name  # type: ignore[attr-defined]
+        decky_stub.logger = logging.getLogger("eliteforge-test")  # type: ignore[attr-defined]
+
+        async def _emit(event: str, payload: object) -> None:
+            self.emitted.append((event, payload))
+
+        decky_stub.emit = _emit  # type: ignore[attr-defined]
+        sys.modules["decky"] = decky_stub
+        if ROOT not in sys.path:
+            sys.path.insert(0, ROOT)
+        if "main" in sys.modules:
+            del sys.modules["main"]
+        import main
+
+        self.plugin = main.Plugin()
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+        sys.modules.pop("main", None)
+        sys.modules.pop("decky", None)
+
+    def test_state_and_library_crud_and_export_import(self) -> None:
+        async def run() -> None:
+            state = await self.plugin.get_state()
+            self.assertTrue(state["ok"])
+            self.assertIn("presence", state)
+            self.assertEqual(state["library"]["profiles"], [])
+
+            created = await self.plugin.library_create("Halo Paddles")
+            self.assertTrue(created["ok"])
+            prof = created["profile"]
+            self.assertEqual(prof["name"], "Halo Paddles")
+
+            # Remap P1 -> A, P3 -> LB and save
+            prof["buttons"]["paddleUpperRight"] = {"kind": "button", "button": "a", "code": 4}
+            prof["buttons"]["paddleUpperLeft"] = {"kind": "button", "button": "leftBumper", "code": 12}
+            saved = await self.plugin.library_save(prof)
+            self.assertTrue(saved["ok"])
+
+            # Export to .elitesetup file and re-import
+            exported = await self.plugin.library_export_file(saved["profile"])
+            self.assertTrue(exported["ok"])
+            self.assertTrue(os.path.isfile(exported["path"]))
+
+            listed = await self.plugin.list_export_files()
+            self.assertTrue(listed["ok"])
+            self.assertEqual(len(listed["files"]), 1)
+
+            imported = await self.plugin.library_import_file(exported["path"])
+            self.assertTrue(imported["ok"])
+            self.assertNotEqual(imported["profile"]["id"], prof["id"])
+            self.assertEqual(
+                imported["profile"]["buttons"]["paddleUpperRight"]["button"],
+                "a",
+            )
+
+            # Duplicate, rename, delete
+            dup = await self.plugin.library_duplicate(prof["id"], "Halo v2")
+            self.assertTrue(dup["ok"])
+            self.assertEqual(dup["profile"]["name"], "Halo v2")
+
+            ren = await self.plugin.library_rename(dup["profile"]["id"], "Halo Ranked")
+            self.assertTrue(ren["ok"])
+            self.assertEqual(ren["profile"]["name"], "Halo Ranked")
+
+            deleted = await self.plugin.library_delete(prof["id"])
+            self.assertTrue(deleted["ok"])
+            self.assertEqual(len(deleted["library"]["profiles"]), 2)
+
+        asyncio.run(run())
+
+    def test_stick_check_phase_and_reset(self) -> None:
+        async def run() -> None:
+            res = await self.plugin.stick_check_set_phase("rest")
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["phase"], "rest")
+            # Feed a raw 0x0C elite frame directly
+            from eliteforge.gip import GIPCommand, GIPFrame, bytes_from_hex
+
+            payload = bytes_from_hex("00 00 3f 01 00 00 8a fd 96 01 84 05 21 fe 00 03 00")
+            self.plugin._on_usb_frame(GIPFrame(GIPCommand.ELITE_INPUT, 0, 1, payload))
+            chk = await self.plugin.stick_check_get()
+            self.assertEqual(chk["leftStick"]["restSamples"], 1)
+            self.assertEqual(chk["leftTrigger"]["rest"], 319)
+
+            cleared = await self.plugin.stick_check_reset()
+            self.assertEqual(cleared["leftStick"]["restSamples"], 0)
+            self.assertEqual(cleared["phase"], "idle")
+
+        asyncio.run(run())
+
+
+if __name__ == "__main__":
+    unittest.main()

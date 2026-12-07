@@ -1,0 +1,11 @@
+{
+  "name": "EliteForge",
+  "author": "ChronoStriker1",
+  "flags": ["root"],
+  "api_version": 1,
+  "publish": {
+    "tags": ["hardware", "controller", "xbox", "bc250"],
+    "description": "Configure Xbox Elite Series 2 hardware profiles, paddles, shift layers, stick curves, dead zones, trigger ranges, vibration, LEDs, and calibration over USB.",
+    "image": ""
+  }
+}

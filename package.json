@@ -1,0 +1,32 @@
+{
+  "name": "decky-eliteforge",
+  "version": "1.0.0",
+  "description": "Decky Loader plugin to configure Xbox Elite Series 2 controller profiles, paddles, curves, triggers, vibration, LEDs, and calibration on BC-250 / Linux.",
+  "type": "module",
+  "scripts": {
+    "build": "rollup -c",
+    "watch": "rollup -c -w",
+    "typecheck": "tsc --noEmit",
+    "test:py": "python3 -m unittest discover -s tests -v",
+    "package": "bash scripts/package-zip.sh"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@decky/rollup": "^1.0.2",
+    "@decky/ui": "^4.11.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "rollup": "^4.53.3",
+    "typescript": "^5.6.2"
+  },
+  "dependencies": {
+    "@decky/api": "^1.1.3",
+    "react-icons": "^5.3.0",
+    "tslib": "^2.7.0"
+  },
+  "pnpm": {
+    "peerDependencyRules": {
+      "ignoreMissing": ["react", "react-dom"]
+    }
+  }
+}
