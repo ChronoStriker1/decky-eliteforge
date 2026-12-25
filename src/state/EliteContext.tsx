@@ -159,26 +159,10 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const refreshState = useCallback(async () => {
     const res = await api.getState();
     if (res.ok) {
-      if (res.slots) {
-        setSharedSlots(() => res.slots!);
-        syncDraftsFromSlots(res.slots, false);
-      }
-      setState((prev) => ({
-        ...prev,
-        presence: res.presence ?? prev.presence,
-        capturing: res.capturing ?? prev.capturing,
-        waitingDefault: res.waitingDefault ?? prev.waitingDefault,
-        deviceInfo: res.deviceInfo !== undefined ? res.deviceInfo : prev.deviceInfo,
-        battery: res.battery !== undefined ? res.battery : prev.battery,
-        controllerName: res.controllerName ?? prev.controllerName,
-        activeSlot: res.activeSlot !== undefined ? res.activeSlot : prev.activeSlot,
-        slots: res.slots ?? prev.slots,
-        blankSlots: res.blankSlots ?? prev.blankSlots,
-        calibrations: res.calibrations ?? prev.calibrations,
-        input: res.input ?? prev.input,
-        library: res.library ?? prev.library,
-        exportDir: res.exportDir ?? prev.exportDir,
-      }));
+      const { ok: _ok, ...snapshot } = res;
+      setSharedSlots(() => snapshot.slots);
+      syncDraftsFromSlots(snapshot.slots, false);
+      setState((prev) => ({ ...prev, ...snapshot }));
     }
   }, [syncDraftsFromSlots]);
 

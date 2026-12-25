@@ -15,7 +15,7 @@ export interface RpcBase {
 }
 
 export const api = {
-  getState: callable<[], RpcBase & Partial<PluginStateSnapshot>>("get_state"),
+  getState: callable<[], ({ ok: true } & PluginStateSnapshot) | { ok: false; error?: string; code?: string }>("get_state"),
   readController: callable<[], RpcBase & Partial<PluginStateSnapshot>>("read_controller"),
   writeSlot: callable<
     [number, EliteProfile, string | null],
