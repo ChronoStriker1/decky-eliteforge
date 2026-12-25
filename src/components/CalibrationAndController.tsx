@@ -133,6 +133,7 @@ export const CalibrationAndController: React.FC = () => {
     if (!startRes.ok) {
       setCalError(startRes.error ?? "Failed to start calibration.");
       setStage({ kind: "idle" });
+      setCalTarget(null);
       return;
     }
     const isTrig = target === "leftTrigger" || target === "rightTrigger";
@@ -302,7 +303,6 @@ export const CalibrationAndController: React.FC = () => {
       >
         <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{headline}</div>
         {detail && <div style={{ fontSize: 12, color: "#cfd8e3", marginBottom: 8 }}>{detail}</div>}
-        {calError && <div style={{ fontSize: 12, color: "#ff9b9b", marginBottom: 8 }}>{calError}</div>}
         <Focusable flow-children="horizontal" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {stage.kind === "stepDone" && (
             <DialogButton
@@ -332,6 +332,7 @@ export const CalibrationAndController: React.FC = () => {
               clearMotion();
               setStage({ kind: "idle" });
               setCalTarget(null);
+              setCalError(null);
               await stopLiveCapture();
             }}
             style={{ width: "auto", padding: "6px 14px" }}
@@ -420,6 +421,23 @@ export const CalibrationAndController: React.FC = () => {
             Read Stored Sensor Calibrations
           </ButtonItem>
         </PanelSectionRow>
+
+        {calError && (
+          <PanelSectionRow>
+            <div
+              style={{
+                background: "rgba(255, 80, 80, 0.14)",
+                border: "1px solid rgba(255, 110, 110, 0.45)",
+                borderRadius: 6,
+                padding: 10,
+                fontSize: 12,
+                color: "#ffb4b4",
+              }}
+            >
+              {calError}
+            </div>
+          </PanelSectionRow>
+        )}
 
         {renderWizardInstruction()}
 

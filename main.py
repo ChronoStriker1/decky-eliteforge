@@ -679,6 +679,7 @@ class Plugin:
     async def calibration_start(self, target_key: str) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
             target = CalibrationTarget.from_key(target_key)
+            opened_here = False
             with self._usb_lock:
                 if self._live_ctrl is None or not self._live_ctrl.is_open:
                     ctrl = LinuxEliteUSBController(
@@ -686,10 +687,18 @@ class Plugin:
                         on_disconnect=self._on_live_disconnect,
                     )
                     ctrl.open()
+                    opened_here = True
+                else:
+                    ctrl = self._live_ctrl
+                try:
+                    ctrl.session.start_calibration(target)
+                except Exception:
+                    if opened_here:
+                        ctrl.close()
+                    raise
+                if opened_here:
                     self._live_ctrl = ctrl
-                    self._live_last_ping = time.monotonic()
                     self._emit_threadsafe("elite_capture_changed", {"capturing": True, "reason": "calibration"})
-                self._live_ctrl.session.start_calibration(target)
                 self._live_last_ping = time.monotonic()
             return _ok({"target": target.key})
 

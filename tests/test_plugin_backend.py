@@ -10,6 +10,7 @@ import tempfile
 import time
 import types
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -136,6 +137,44 @@ class PluginBackendTests(unittest.TestCase):
             self.assertIsNone(self.plugin._live_ctrl)
             self.assertIsNone(self.plugin._watcher_task)
             self.assertIn(("elite_capture_changed", {"capturing": False, "reason": "unload"}), self.emitted)
+
+        asyncio.run(run())
+
+    def test_calibration_start_closes_newly_opened_controller_on_failure(self) -> None:
+        import main
+        from eliteforge.session import ControllerError
+
+        created: list[object] = []
+
+        class FailingSession:
+            def start_calibration(self, target: object) -> None:
+                raise ControllerError("timeout", "Calibration timed out")
+
+        class FakeUSBController:
+            def __init__(self, **kwargs: object) -> None:
+                self.is_open = False
+                self.closed = False
+                self.session = FailingSession()
+                created.append(self)
+
+            def open(self) -> None:
+                self.is_open = True
+
+            def close(self) -> None:
+                self.closed = True
+                self.is_open = False
+
+        async def run() -> None:
+            self.plugin._loop = asyncio.get_running_loop()
+            with mock.patch.object(main, "LinuxEliteUSBController", FakeUSBController):
+                res = await self.plugin.calibration_start("leftStick")
+            await asyncio.sleep(0.01)
+            self.assertFalse(res["ok"])
+            self.assertEqual(len(created), 1)
+            ctrl = created[0]
+            self.assertTrue(ctrl.closed)
+            self.assertIsNone(self.plugin._live_ctrl)
+            self.assertNotIn(("elite_capture_changed", {"capturing": True, "reason": "calibration"}), self.emitted)
 
         asyncio.run(run())
 
