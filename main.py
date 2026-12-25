@@ -109,14 +109,16 @@ class Plugin:
     async def _unload(self) -> None:
         self._stop_watcher = True
         self._cancel_wait_event.set()
-        if self._watcher_task is not None:
-            self._watcher_task.cancel()
-            try:
-                await self._watcher_task
-            except Exception:
-                pass
-            self._watcher_task = None
-        await asyncio.to_thread(self._close_live_controller_sync, "unload")
+        try:
+            if self._watcher_task is not None:
+                self._watcher_task.cancel()
+                try:
+                    await self._watcher_task
+                except (asyncio.CancelledError, Exception):
+                    pass
+                self._watcher_task = None
+        finally:
+            await asyncio.to_thread(self._close_live_controller_sync, "unload")
         decky.logger.info("EliteForge Decky backend unloaded")
 
     async def _presence_watcher(self) -> None:
@@ -139,11 +141,15 @@ class Plugin:
                 if self._live_ctrl is not None and (time.monotonic() - self._live_last_ping) > self.LIVE_WATCHDOG_SECONDS:
                     decky.logger.warning("Live USB capture idle timeout reached; releasing controller back to kernel.")
                     await asyncio.to_thread(self._close_live_controller_sync, "timeout")
+                await asyncio.sleep(2.0)
             except asyncio.CancelledError:
                 return
             except Exception as err:
                 decky.logger.error("Presence watcher error: %s", err)
-            await asyncio.sleep(2.0)
+                try:
+                    await asyncio.sleep(2.0)
+                except asyncio.CancelledError:
+                    return
 
     # --- Internal USB helpers ---
 

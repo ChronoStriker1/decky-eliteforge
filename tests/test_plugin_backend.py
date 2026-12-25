@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import tempfile
+import time
 import types
 import unittest
 
@@ -109,6 +110,32 @@ class PluginBackendTests(unittest.TestCase):
             cleared = await self.plugin.stick_check_reset()
             self.assertEqual(cleared["leftStick"]["restSamples"], 0)
             self.assertEqual(cleared["phase"], "idle")
+
+        asyncio.run(run())
+
+    def test_unload_releases_live_controller_when_watcher_sleeping(self) -> None:
+        class FakeController:
+            def __init__(self) -> None:
+                self.is_open = True
+                self.closed = False
+
+            def close(self) -> None:
+                self.closed = True
+                self.is_open = False
+
+        async def run() -> None:
+            await self.plugin._main()
+            fake = FakeController()
+            self.plugin._live_ctrl = fake
+            self.plugin._live_last_ping = time.monotonic()
+            await asyncio.sleep(0.05)
+            self.assertFalse(fake.closed)
+            await self.plugin._unload()
+            await asyncio.sleep(0.01)
+            self.assertTrue(fake.closed)
+            self.assertIsNone(self.plugin._live_ctrl)
+            self.assertIsNone(self.plugin._watcher_task)
+            self.assertIn(("elite_capture_changed", {"capturing": False, "reason": "unload"}), self.emitted)
 
         asyncio.run(run())
 
