@@ -87,12 +87,20 @@ interface EliteContextValue {
 const EliteContext = createContext<EliteContextValue | null>(null);
 
 // Shared draft store across QAM and Full-Screen route instances in SharedJSContext.
+let sharedSlots: Record<string, EliteProfile> = {};
 let sharedDrafts: Record<number, EliteProfile> = {};
 let sharedDirtySlots: Record<number, boolean> = {};
 const draftSubscribers = new Set<() => void>();
 
 function notifyDraftSubscribers() {
   draftSubscribers.forEach((fn) => fn());
+}
+
+function setSharedSlots(
+  updater: (prev: Record<string, EliteProfile>) => Record<string, EliteProfile>
+) {
+  sharedSlots = updater(sharedSlots);
+  notifyDraftSubscribers();
 }
 
 function setSharedDrafts(
@@ -105,7 +113,10 @@ function setSharedDrafts(
 }
 
 export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<PluginStateSnapshot>(INITIAL_STATE);
+  const [state, setState] = useState<PluginStateSnapshot>(() => ({
+    ...INITIAL_STATE,
+    slots: { ...sharedSlots },
+  }));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<number, EliteProfile>>(() => sharedDrafts);
@@ -115,6 +126,7 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const sync = () => {
       setDrafts({ ...sharedDrafts });
       setDirtySlots({ ...sharedDirtySlots });
+      setState((prev) => ({ ...prev, slots: { ...sharedSlots } }));
     };
     draftSubscribers.add(sync);
     return () => {
@@ -149,27 +161,27 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const refreshState = useCallback(async () => {
     const res = await api.getState();
     if (res.ok) {
-      setState((prev) => {
-        const merged: PluginStateSnapshot = {
-          ...prev,
-          presence: res.presence ?? prev.presence,
-          capturing: res.capturing ?? prev.capturing,
-          waitingDefault: res.waitingDefault ?? prev.waitingDefault,
-          deviceInfo: res.deviceInfo !== undefined ? res.deviceInfo : prev.deviceInfo,
-          battery: res.battery !== undefined ? res.battery : prev.battery,
-          controllerName: res.controllerName ?? prev.controllerName,
-          activeSlot: res.activeSlot !== undefined ? res.activeSlot : prev.activeSlot,
-          slotsSerial: res.slotsSerial !== undefined ? res.slotsSerial : prev.slotsSerial,
-          slots: res.slots ?? prev.slots,
-          blankSlots: res.blankSlots ?? prev.blankSlots,
-          calibrations: res.calibrations ?? prev.calibrations,
-          input: res.input ?? prev.input,
-          library: res.library ?? prev.library,
-          exportDir: res.exportDir ?? prev.exportDir,
-        };
-        if (res.slots) syncDraftsFromSlots(res.slots, false);
-        return merged;
-      });
+      if (res.slots) {
+        setSharedSlots(() => res.slots!);
+        syncDraftsFromSlots(res.slots, false);
+      }
+      setState((prev) => ({
+        ...prev,
+        presence: res.presence ?? prev.presence,
+        capturing: res.capturing ?? prev.capturing,
+        waitingDefault: res.waitingDefault ?? prev.waitingDefault,
+        deviceInfo: res.deviceInfo !== undefined ? res.deviceInfo : prev.deviceInfo,
+        battery: res.battery !== undefined ? res.battery : prev.battery,
+        controllerName: res.controllerName ?? prev.controllerName,
+        activeSlot: res.activeSlot !== undefined ? res.activeSlot : prev.activeSlot,
+        slotsSerial: res.slotsSerial !== undefined ? res.slotsSerial : prev.slotsSerial,
+        slots: res.slots ?? prev.slots,
+        blankSlots: res.blankSlots ?? prev.blankSlots,
+        calibrations: res.calibrations ?? prev.calibrations,
+        input: res.input ?? prev.input,
+        library: res.library ?? prev.library,
+        exportDir: res.exportDir ?? prev.exportDir,
+      }));
     }
   }, [syncDraftsFromSlots]);
 
@@ -217,16 +229,13 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const revertSlotDraft = useCallback((slot: number) => {
-    setState((curr) => {
-      const orig = curr.slots[String(slot)];
-      if (orig) {
-        setSharedDrafts(
-          (prev) => ({ ...prev, [slot]: cloneProfile(orig) }),
-          (prev) => ({ ...prev, [slot]: false })
-        );
-      }
-      return curr;
-    });
+    const orig = sharedSlots[String(slot)];
+    if (orig) {
+      setSharedDrafts(
+        (prev) => ({ ...prev, [slot]: cloneProfile(orig) }),
+        (prev) => ({ ...prev, [slot]: false })
+      );
+    }
   }, []);
 
   const readController = useCallback(async () => {
@@ -249,7 +258,10 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         slots: res.slots ?? prev.slots,
         blankSlots: res.blankSlots ?? prev.blankSlots,
       }));
-      if (res.slots) syncDraftsFromSlots(res.slots, true);
+      if (res.slots) {
+        setSharedSlots(() => res.slots!);
+        syncDraftsFromSlots(res.slots, true);
+      }
       toast("EliteForge", "Loaded all 3 controller profiles");
       return true;
     } finally {
@@ -270,6 +282,7 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return false;
         }
         if (res.profile) {
+          setSharedSlots((prev) => ({ ...prev, [String(slot)]: res.profile! }));
           setState((prev) => ({
             ...prev,
             slots: { ...prev.slots, [String(slot)]: res.profile! },
@@ -305,6 +318,7 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return false;
         }
         if (res.profile) {
+          setSharedSlots((prev) => ({ ...prev, [String(slot)]: res.profile! }));
           setState((prev) => ({
             ...prev,
             slots: { ...prev.slots, [String(slot)]: res.profile! },
@@ -336,6 +350,7 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return false;
         }
         if (res.slots) {
+          setSharedSlots(() => res.slots!);
           setState((prev) => ({
             ...prev,
             slots: res.slots!,
