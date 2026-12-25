@@ -27,15 +27,5 @@ cp -R "$ROOT/py_modules" "$STAGE/py_modules"
 find "$STAGE" -type d -name "__pycache__" -exec rm -rf {} +
 find "$STAGE" -type f -name "*.pyc" -delete
 
-python3 - "$OUT_DIR" "$PLUGIN_DIR_NAME" "$ZIP_PATH" <<'PY'
-import os, sys, zipfile
-out_dir, folder, zip_path = sys.argv[1], sys.argv[2], sys.argv[3]
-base = os.path.join(out_dir, folder)
-with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-    for root, _, files in os.walk(base):
-        for fn in sorted(files):
-            full = os.path.join(root, fn)
-            rel = os.path.relpath(full, out_dir)
-            zf.write(full, rel)
-print(f"Packaged {zip_path} ({os.path.getsize(zip_path)} bytes)")
-PY
+(cd "$OUT_DIR" && python3 -m zipfile -c "$ZIP_PATH" "$PLUGIN_DIR_NAME")
+echo "Packaged $ZIP_PATH ($(wc -c < "$ZIP_PATH" | tr -d ' ') bytes)"
