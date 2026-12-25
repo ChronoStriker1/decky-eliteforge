@@ -484,19 +484,27 @@ class EliteProfile:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "EliteProfile":
+    def from_dict(cls, data: dict, *, allow_legacy_disabled_triggers: bool = True) -> "EliteProfile":
         buttons: dict[RemappableControl, Assignment] = {}
         for k, v in (data.get("buttons") or {}).items():
             ctrl = RemappableControl(k)
             asgn = Assignment.from_dict(v)
-            if asgn.kind != "standard" and not (ctrl.is_trigger and asgn.kind == "disabled"):
+            if ctrl.is_trigger and asgn.kind == "disabled":
+                if not allow_legacy_disabled_triggers:
+                    raise CodecError("Triggers cannot be set to Unmapped (Off) on the Elite Series 2; use Default instead.")
+                continue
+            if asgn.kind != "standard":
                 buttons[ctrl] = asgn
 
         shift_buttons: dict[RemappableControl, Assignment] = {}
         for k, v in (data.get("shiftButtons") or {}).items():
             ctrl = RemappableControl(k)
             asgn = Assignment.from_dict(v)
-            if asgn.kind != "standard" and not (ctrl.is_trigger and asgn.kind == "disabled"):
+            if ctrl.is_trigger and asgn.kind == "disabled":
+                if not allow_legacy_disabled_triggers:
+                    raise CodecError("Triggers cannot be set to Unmapped (Off) on the Elite Series 2; use Default instead.")
+                continue
+            if asgn.kind != "standard":
                 shift_buttons[ctrl] = asgn
 
         base_pages_raw = data.get("basePages")
@@ -631,6 +639,8 @@ class ProfileCodec:
                 return MappingLayout.DEFAULT_PADDLE_OUTPUTS[PADDLE_CONTROLS.index(control)]
             return int(control.native_button) if control.native_button is not None else 0x00
         if assignment.kind == "disabled":
+            if control.is_trigger:
+                raise CodecError("Triggers cannot be set to Unmapped (Off) on the Elite Series 2; use Default instead.")
             return MappingLayout.CODE_DISABLED
         if assignment.kind == "shift":
             return MappingLayout.CODE_SHIFT

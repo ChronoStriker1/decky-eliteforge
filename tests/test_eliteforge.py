@@ -697,6 +697,34 @@ class CodecTests(unittest.TestCase):
         loaded.set_assignment(Assignment.disabled(), RemappableControl.LEFT_TRIGGER, shift=False)
         self.assertNotIn(RemappableControl.LEFT_TRIGGER, loaded.buttons)
 
+    def test_encode_and_strict_parse_reject_disabled_trigger(self) -> None:
+        from eliteforge.profile import CodecError
+
+        prof = EliteProfile(
+            name="Bad Trigger",
+            buttons={RemappableControl.LEFT_TRIGGER: Assignment.disabled()},
+        )
+        with self.assertRaises(CodecError):
+            ProfileCodec.encode(prof)
+
+        prof_shift = EliteProfile(
+            name="Bad Shift Trigger",
+            shift_buttons={RemappableControl.RIGHT_TRIGGER: Assignment.disabled()},
+        )
+        with self.assertRaises(CodecError):
+            ProfileCodec.encode(prof_shift)
+
+        with self.assertRaises(CodecError):
+            EliteProfile.from_dict(
+                {"name": "Bad", "buttons": {"leftTrigger": {"kind": "disabled"}}},
+                allow_legacy_disabled_triggers=False,
+            )
+        with self.assertRaises(CodecError):
+            EliteProfile.from_dict(
+                {"name": "Bad", "shiftButtons": {"rightTrigger": {"kind": "disabled"}}},
+                allow_legacy_disabled_triggers=False,
+            )
+
 
 class SessionTests(unittest.TestCase):
     def make_session(self, sim: SimulatedController) -> ControllerSession:

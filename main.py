@@ -22,7 +22,7 @@ from eliteforge.calibration import CalibrationTarget
 from eliteforge.gip import GIPCommand, GIPFrame
 from eliteforge.input_state import BatteryStatus, DeviceInfo, InputButton, InputState
 from eliteforge.library import ProfileLibrary, makedirs_owned
-from eliteforge.profile import EliteProfile, ProfileCodec, RGBColor, SlotPages
+from eliteforge.profile import CodecError, EliteProfile, ProfileCodec, RGBColor, SlotPages
 from eliteforge.session import ControllerError
 from eliteforge.stick_check import StickCheck, TriggerCheck
 from eliteforge.usb_linux import LinuxEliteUSBController, USBDevicePresence, scan_devices
@@ -424,7 +424,7 @@ class Plugin:
             slot_num = int(slot)
             if slot_num not in (1, 2, 3):
                 raise ControllerError.invalid_slot(slot_num)
-            profile = EliteProfile.from_dict(profile_dict)
+            profile = EliteProfile.from_dict(profile_dict, allow_legacy_disabled_triggers=False)
             pages = ProfileCodec.encode(profile)
             expected_serial = self._slots_serial if library_id is None else None
 
@@ -462,6 +462,8 @@ class Plugin:
             return await asyncio.to_thread(_work)
         except ControllerError as err:
             return _err(err.message, err.code)
+        except CodecError as err:
+            return _err(str(err), "unsupportedAssignment")
         except Exception as err:
             decky.logger.exception("write_slot failed")
             return _err(str(err))
@@ -762,9 +764,11 @@ class Plugin:
     async def library_save(self, profile_dict: dict[str, Any]) -> dict[str, Any]:
         try:
             lib = self._get_library()
-            profile = EliteProfile.from_dict(profile_dict)
+            profile = EliteProfile.from_dict(profile_dict, allow_legacy_disabled_triggers=False)
             saved = lib.upsert(profile)
             return _ok({"profile": saved.to_dict(), "library": lib.to_dict()})
+        except CodecError as err:
+            return _err(str(err), "unsupportedAssignment")
         except Exception as err:
             return _err(str(err))
 

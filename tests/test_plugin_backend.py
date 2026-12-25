@@ -286,6 +286,31 @@ class PluginBackendTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_disabled_trigger_rejected_on_write_and_save_but_legacy_import_loads(self) -> None:
+        async def run() -> None:
+            bad = {
+                "name": "Disabled LT",
+                "buttons": {"leftTrigger": {"kind": "disabled"}},
+            }
+            res_write = await self.plugin.write_slot(1, bad)
+            self.assertFalse(res_write["ok"])
+            self.assertIn("trigger", res_write["error"].lower())
+
+            res_save = await self.plugin.library_save(bad)
+            self.assertFalse(res_save["ok"])
+            self.assertIn("trigger", res_save["error"].lower())
+
+            legacy_path = os.path.join(self.tmp.name, "legacy.elitesetup")
+            import json
+
+            with open(legacy_path, "w", encoding="utf-8") as f:
+                json.dump(bad, f)
+            imported = await self.plugin.library_import_file(legacy_path)
+            self.assertTrue(imported["ok"])
+            self.assertNotIn("leftTrigger", imported["profile"]["buttons"])
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main()
