@@ -485,8 +485,9 @@ class Plugin:
 
     async def reset_all_slots(self, recommended_dead_zone: bool = True) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
+            expected_serial = self._slots_serial
             with self._usb_lock:
-                ctrl, is_temp = self._open_temp_or_live()
+                ctrl, is_temp = self._open_temp_or_live(expected_serial=expected_serial)
                 try:
                     self._wait_for_default_profile(ctrl, target_slot=1)
                     updated: dict[int, EliteProfile] = {}

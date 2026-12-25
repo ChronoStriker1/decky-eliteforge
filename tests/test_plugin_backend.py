@@ -311,6 +311,56 @@ class PluginBackendTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_reset_all_slots_refuses_different_controller(self) -> None:
+        import main
+        from eliteforge.session import ControllerError
+
+        writes: list[int] = []
+        seen_expected: list[object] = []
+
+        class FakeSession:
+            def probe_active_slot(self) -> int:
+                return 0
+
+            def write_slot(self, slot: int, pages: object) -> None:
+                writes.append(slot)
+
+        class FakeUSBController:
+            def __init__(self, expected_serial: object = None, **kwargs: object) -> None:
+                seen_expected.append(expected_serial)
+                self.expected_serial = expected_serial
+                self.serial_number = "SERIAL-B"
+                self.device_info = None
+                self.is_open = False
+                self.session = FakeSession()
+
+            def open(self) -> None:
+                if self.expected_serial and self.serial_number != self.expected_serial:
+                    raise ControllerError.different_controller()
+                self.is_open = True
+
+            def close(self) -> None:
+                self.is_open = False
+
+        async def run() -> None:
+            self.plugin._slots_serial = "SERIAL-A"
+            with mock.patch.object(main, "LinuxEliteUSBController", FakeUSBController):
+                res = await self.plugin.reset_all_slots(True)
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["code"], "differentController")
+            self.assertEqual(seen_expected, ["SERIAL-A"])
+            self.assertEqual(writes, [])
+
+            live = FakeUSBController()
+            live.is_open = True
+            self.plugin._live_ctrl = live
+            res_live = await self.plugin.reset_all_slots(True)
+            self.assertFalse(res_live["ok"])
+            self.assertEqual(res_live["code"], "differentController")
+            self.assertEqual(writes, [])
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main()
