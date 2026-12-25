@@ -28,15 +28,6 @@ class CalibrationTarget(IntEnum):
         }[self]
 
     @property
-    def short_label(self) -> str:
-        return {
-            CalibrationTarget.LEFT_STICK: "LS",
-            CalibrationTarget.RIGHT_STICK: "RS",
-            CalibrationTarget.LEFT_TRIGGER: "LT",
-            CalibrationTarget.RIGHT_TRIGGER: "RT",
-        }[self]
-
-    @property
     def label(self) -> str:
         return {
             CalibrationTarget.LEFT_STICK: "left stick",
@@ -49,13 +40,9 @@ class CalibrationTarget(IntEnum):
     def from_key(cls, key: str) -> "CalibrationTarget":
         mapping = {
             "leftStick": cls.LEFT_STICK,
-            "ls": cls.LEFT_STICK,
             "rightStick": cls.RIGHT_STICK,
-            "rs": cls.RIGHT_STICK,
             "leftTrigger": cls.LEFT_TRIGGER,
-            "lt": cls.LEFT_TRIGGER,
             "rightTrigger": cls.RIGHT_TRIGGER,
-            "rt": cls.RIGHT_TRIGGER,
         }
         if key not in mapping:
             raise ValueError(f"Unknown calibration target: {key}")
@@ -115,9 +102,7 @@ class CalibrationReading:
     def to_dict(self) -> dict:
         return {
             "target": self.target.key,
-            "shortLabel": self.target.short_label,
             "state": self.state_kind,
-            "collectingMask": self.collecting_mask,
             "isCollecting": self.is_collecting,
             "values": list(self.values),
         }

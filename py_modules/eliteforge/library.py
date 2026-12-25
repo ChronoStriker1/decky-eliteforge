@@ -41,8 +41,6 @@ class ProfileLibrary:
         self.load()
 
     def load(self) -> None:
-        self.profiles = []
-        self.slot_assignments = {}
         if not os.path.isfile(self.file_path):
             return
         try:
@@ -73,10 +71,7 @@ class ProfileLibrary:
 
     def save(self) -> None:
         makedirs_owned(self.settings_dir, self._on_create)
-        payload = {
-            "profiles": [p.to_dict() for p in self.profiles],
-            "slotAssignments": {str(k): v for k, v in self.slot_assignments.items()},
-        }
+        payload = self.to_dict()
         fd, tmp_path = tempfile.mkstemp(dir=self.settings_dir, prefix="profiles.", suffix=".tmp")
         try:
             os.fchmod(fd, 0o644)
@@ -126,15 +121,6 @@ class ProfileLibrary:
         self.profiles.append(cloned)
         self.save()
         return cloned
-
-    def rename(self, profile_id: str, new_name: str) -> Optional[EliteProfile]:
-        target = self.get(profile_id)
-        if target is None:
-            return None
-        target.name = new_name.strip() or target.name
-        target.modified = datetime.now(timezone.utc).isoformat()
-        self.save()
-        return target
 
     def delete(self, profile_id: str) -> bool:
         before = len(self.profiles)

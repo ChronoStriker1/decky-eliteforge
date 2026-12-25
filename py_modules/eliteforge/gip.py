@@ -39,17 +39,6 @@ class VendorCommand:
     INIT_EXTENDED = 0x07
 
 
-def bytes_from_hex(hex_str: str) -> bytes:
-    digits = "".join(c for c in hex_str if c in "0123456789abcdefABCDEF")
-    if len(digits) % 2 != 0:
-        raise ValueError("Odd number of hex digits")
-    return bytes.fromhex(digits)
-
-
-def hex_string(data: bytes | bytearray | list[int]) -> str:
-    return " ".join(f"{b:02x}" for b in data)
-
-
 @dataclass
 class GIPFrame:
     command: int
@@ -78,9 +67,7 @@ class GIPFrame:
             if shift > 14:
                 return None
         else:
-            # Ran off end before terminator byte
-            if (data[-1] & 0x80) != 0:
-                return None
+            return None
 
         chunk_offset: Optional[int] = None
         if (data[1] & GIPOptions.CHUNKED) != 0:
@@ -178,7 +165,7 @@ class GIPFrame:
         )
 
     def __str__(self) -> str:
-        return hex_string(self.to_bytes())
+        return self.to_bytes().hex(" ")
 
 
 class GIPSequence:
@@ -209,11 +196,6 @@ class GIPPackets:
             GIPFrame(GIPCommand.AUTH_DONE, GIPOptions.SYSTEM, seq.next(), bytes([0x01, 0x00])),
             GIPPackets.led_preview_end(seq),
         ]
-
-    @staticmethod
-    def usb_to_bluetooth(seq: GIPSequence) -> GIPFrame:
-        _ = seq
-        return GIPFrame(GIPCommand.POWER, GIPOptions.SYSTEM, 0x00, bytes([0x00]), length_override=0x0F)
 
     @staticmethod
     def reload_profile(seq: GIPSequence) -> GIPFrame:
@@ -251,12 +233,9 @@ class GIPPackets:
         return GIPPackets.rumble(seq, 0, 0, 0, 0)
 
     @staticmethod
-    def led_preview(seq: GIPSequence, color: Optional[tuple[int, int, int]]) -> GIPFrame:
-        if color is not None:
-            r, g, b = color
-            payload = bytes([0x00, 0x00, r & 0xFF, g & 0xFF, b & 0xFF])
-        else:
-            payload = bytes([0x00, 0xFF, 0x00, 0x00, 0x00])
+    def led_preview(seq: GIPSequence, color: tuple[int, int, int]) -> GIPFrame:
+        r, g, b = color
+        payload = bytes([0x00, 0x00, r & 0xFF, g & 0xFF, b & 0xFF])
         return GIPFrame(GIPCommand.LED_PREVIEW, 0x00, seq.next(), payload)
 
     @staticmethod

@@ -37,21 +37,6 @@ class RGBColor:
         object.__setattr__(self, "green", max(0, min(int(self.green), 255)))
         object.__setattr__(self, "blue", max(0, min(int(self.blue), 255)))
 
-    @classmethod
-    def from_hex(cls, hex_str: str) -> Optional["RGBColor"]:
-        cleaned = hex_str.strip().lstrip("#")
-        if len(cleaned) != 6:
-            return None
-        try:
-            raw = bytes.fromhex(cleaned)
-        except ValueError:
-            return None
-        return cls(raw[0], raw[1], raw[2])
-
-    @property
-    def hex(self) -> str:
-        return f"{self.red:02X}{self.green:02X}{self.blue:02X}"
-
     def scaled(self, brightness: int) -> "RGBColor":
         factor = max(0, min(int(brightness), 100)) / 100.0
         return RGBColor(
@@ -115,36 +100,12 @@ class StickCurve:
             out.append(pt.y)
         return bytes(out)
 
-    def output(self, inp: float) -> float:
-        knots = [(0.0, 0.0)] + [(p.x / 255.0, p.y / 255.0) for p in self.points] + [(1.0, 1.0)]
-        x = max(0.0, min(1.0, float(inp)))
-        for idx in range(1, len(knots)):
-            if x <= knots[idx][0]:
-                x0, y0 = knots[idx - 1]
-                x1, y1 = knots[idx]
-                if x1 - x0 < 0.0001:
-                    return y1
-                return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-        return 1.0
-
-    @property
-    def preset(self) -> Optional["CurvePreset"]:
-        for preset in CurvePreset:
-            if preset.curve == self:
-                return preset
-        return None
-
     def to_dict(self) -> dict:
         return {"points": [p.to_dict() for p in self.points]}
 
     @classmethod
     def from_dict(cls, data: dict) -> "StickCurve":
-        pts_raw = data.get("points")
-        if not isinstance(pts_raw, list) or len(pts_raw) != 3:
-            raise ValueError(
-                f"A stick curve needs exactly 3 points, found {len(pts_raw) if isinstance(pts_raw, list) else 0}."
-            )
-        return cls(tuple(CurvePoint.from_dict(p) for p in pts_raw))  # type: ignore[arg-type]
+        return cls(tuple(CurvePoint.from_dict(p) for p in data["points"]))  # type: ignore[arg-type]
 
 
 class CurvePreset(str, Enum):
@@ -153,16 +114,6 @@ class CurvePreset(str, Enum):
     INSTANT = "instant"
     DELAY = "delay"
     SMOOTH = "smooth"
-
-    @property
-    def label(self) -> str:
-        return {
-            CurvePreset.STANDARD: "Default",
-            CurvePreset.AGGRESSIVE: "Aggressive",
-            CurvePreset.INSTANT: "Instant",
-            CurvePreset.DELAY: "Delay",
-            CurvePreset.SMOOTH: "Smooth",
-        }[self]
 
     @property
     def curve(self) -> StickCurve:
@@ -206,9 +157,6 @@ class StickSettings:
             if self.curve_with_dead_zone(preset.curve, zone) == self.curve:
                 return preset
         return None
-
-    def apply_preset(self, preset: CurvePreset) -> None:
-        self.curve = self.curve_with_dead_zone(preset.curve, self.dead_zone)
 
     @classmethod
     def curve_with_dead_zone(cls, curve: StickCurve, zone: int) -> StickCurve:
@@ -262,18 +210,6 @@ class TriggerSettings:
     @property
     def range_percent(self) -> int:
         return _round_half_up(self.range / 255.0 * 100.0)
-
-    @staticmethod
-    def range_for_percent(percent: int) -> int:
-        clamped = max(0, min(int(percent), 100))
-        return _round_half_up(clamped * 255.0 / 100.0)
-
-    def output(self, pull: float) -> float:
-        if pull <= 0:
-            return 0.0
-        if self.range <= 0:
-            return 1.0
-        return min(1.0, pull / (self.range / 255.0))
 
     def to_dict(self) -> dict:
         return {"range": self.range, "rangePercent": self.range_percent}
@@ -408,35 +344,6 @@ class EliteProfile:
     light: LightSettings = field(default_factory=LightSettings)
     base_pages: SlotPages = field(default_factory=SlotPages.factory_default)
 
-    def assignment(self, control: RemappableControl, shift: bool = False) -> Assignment:
-        layer = self.shift_buttons if shift else self.buttons
-        return layer.get(control, Assignment.standard())
-
-    def set_assignment(self, assignment: Assignment, control: RemappableControl, shift: bool = False) -> None:
-        if assignment.kind == "shift":
-            for other in RemappableControl:
-                if other == control:
-                    continue
-                if self.buttons.get(other) == Assignment.shift():
-                    self.buttons.pop(other, None)
-                if self.shift_buttons.get(other) == Assignment.shift():
-                    self.shift_buttons.pop(other, None)
-            self.buttons[control] = Assignment.shift()
-            self.shift_buttons[control] = Assignment.shift()
-            return
-
-        layer = self.shift_buttons if shift else self.buttons
-        other_layer = self.buttons if shift else self.shift_buttons
-        was_shift = layer.get(control) == Assignment.shift()
-
-        if assignment.kind == "standard" or (control.is_trigger and assignment.kind == "disabled"):
-            layer.pop(control, None)
-        else:
-            layer[control] = assignment
-
-        if was_shift:
-            other_layer.pop(control, None)
-
     @property
     def has_default_settings(self) -> bool:
         return (
@@ -485,27 +392,21 @@ class EliteProfile:
 
     @classmethod
     def from_dict(cls, data: dict, *, allow_legacy_disabled_triggers: bool = True) -> "EliteProfile":
-        buttons: dict[RemappableControl, Assignment] = {}
-        for k, v in (data.get("buttons") or {}).items():
-            ctrl = RemappableControl(k)
-            asgn = Assignment.from_dict(v)
-            if ctrl.is_trigger and asgn.kind == "disabled":
-                if not allow_legacy_disabled_triggers:
-                    raise CodecError("Triggers cannot be set to Unmapped (Off) on the Elite Series 2; use Default instead.")
-                continue
-            if asgn.kind != "standard":
-                buttons[ctrl] = asgn
+        def parse_layer(key: str) -> dict[RemappableControl, Assignment]:
+            layer: dict[RemappableControl, Assignment] = {}
+            for k, v in (data.get(key) or {}).items():
+                ctrl = RemappableControl(k)
+                asgn = Assignment.from_dict(v)
+                if ctrl.is_trigger and asgn.kind == "disabled":
+                    if not allow_legacy_disabled_triggers:
+                        raise CodecError("Triggers cannot be set to Unmapped (Off) on the Elite Series 2; use Default instead.")
+                    continue
+                if asgn.kind != "standard":
+                    layer[ctrl] = asgn
+            return layer
 
-        shift_buttons: dict[RemappableControl, Assignment] = {}
-        for k, v in (data.get("shiftButtons") or {}).items():
-            ctrl = RemappableControl(k)
-            asgn = Assignment.from_dict(v)
-            if ctrl.is_trigger and asgn.kind == "disabled":
-                if not allow_legacy_disabled_triggers:
-                    raise CodecError("Triggers cannot be set to Unmapped (Off) on the Elite Series 2; use Default instead.")
-                continue
-            if asgn.kind != "standard":
-                shift_buttons[ctrl] = asgn
+        buttons = parse_layer("buttons")
+        shift_buttons = parse_layer("shiftButtons")
 
         base_pages_raw = data.get("basePages")
         base_pages = SlotPages.from_dict(base_pages_raw) if isinstance(base_pages_raw, dict) else SlotPages.factory_default()
@@ -538,7 +439,7 @@ class ProfileCodec:
     SAVED_FLAG = 0x01
 
     @classmethod
-    def decode(cls, pages: SlotPages, name: str, profile_id: Optional[str] = None) -> EliteProfile:
+    def decode(cls, pages: SlotPages, name: str) -> EliteProfile:
         if not pages.is_valid:
             raise CodecError("The controller returned profile pages of an unexpected size.")
         normal = pages.normal_mapping
@@ -552,7 +453,6 @@ class ProfileCodec:
 
         inversion = curves[CurvesLayout.INVERSION]
         return EliteProfile(
-            id=profile_id or str(uuid.uuid4()),
             name=name,
             buttons=cls.decode_assignments(normal),
             shift_buttons=cls.decode_assignments(pages.shift_mapping),

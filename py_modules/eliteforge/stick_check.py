@@ -88,16 +88,6 @@ class StickCheck:
         return visited / float(self.SECTOR_COUNT)
 
     @property
-    def average_reach(self) -> Optional[float]:
-        visited = [v for v in self.reach if v >= self.VISITED_REACH]
-        return sum(visited) / len(visited) if visited else None
-
-    @property
-    def minimum_reach(self) -> Optional[float]:
-        visited = [v for v in self.reach if v >= self.VISITED_REACH]
-        return min(visited) if visited else None
-
-    @property
     def short_directions(self) -> list[Direction]:
         seen: set[Direction] = set()
         for idx, value in enumerate(self.reach):
@@ -119,8 +109,6 @@ class StickCheck:
             "restSamples": self.rest_samples,
             "restCentre": {"x": round(centre[0], 4), "y": round(centre[1], 4)} if centre else None,
             "coverage": round(self.coverage, 4),
-            "averageReach": round(self.average_reach, 4) if self.average_reach is not None else None,
-            "minimumReach": round(self.minimum_reach, 4) if self.minimum_reach is not None else None,
             "shortDirections": [d.label for d in self.short_directions],
             "suggestedDeadZone": self.suggested_dead_zone,
         }

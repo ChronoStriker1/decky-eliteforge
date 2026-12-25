@@ -15,7 +15,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-from .gip import GIPCommand, GIPFrame, GIPOptions, GIPPackets, GIPSequence, hex_string
+from .gip import GIPCommand, GIPFrame, GIPOptions, GIPPackets, GIPSequence
 from .input_state import DeviceInfo
 from .session import ControllerError, ControllerSession, FrameInbox
 
@@ -68,7 +68,6 @@ class USBDevicePresence:
     serial: Optional[str] = None
     product: Optional[str] = None
     kernel_driver: Optional[str] = None
-    sysfs_path: Optional[str] = None
     in_endpoint: int = DEFAULT_IN_ENDPOINT
     out_endpoint: int = DEFAULT_OUT_ENDPOINT
 
@@ -119,7 +118,6 @@ def scan_devices() -> USBDevicePresence:
     serial: Optional[str] = None
     product: Optional[str] = None
     driver: Optional[str] = None
-    sysfs_path: Optional[str] = None
     in_ep = DEFAULT_IN_ENDPOINT
     out_ep = DEFAULT_OUT_ENDPOINT
 
@@ -128,7 +126,6 @@ def scan_devices() -> USBDevicePresence:
         pid = (_read_text(os.path.join(dev_dir, "idProduct")) or "").lower()
         if vid == f"{VENDOR_ID:04x}" and pid == f"{PRODUCT_ID_WIRED:04x}":
             usb_found = True
-            sysfs_path = dev_dir
             serial = _read_text(os.path.join(dev_dir, "serial"))
             product = _read_text(os.path.join(dev_dir, "product"))
             dev_name = os.path.basename(dev_dir)
@@ -155,7 +152,6 @@ def scan_devices() -> USBDevicePresence:
         serial=serial,
         product=product,
         kernel_driver=driver,
-        sysfs_path=sysfs_path,
         in_endpoint=in_ep,
         out_endpoint=out_ep,
     )
@@ -205,7 +201,6 @@ class _LibUSB:
         c_void_p = ctypes.c_void_p
         c_int = ctypes.c_int
         c_uint8 = ctypes.c_uint8
-        c_uint16 = ctypes.c_uint16
         c_uint = ctypes.c_uint
 
         lib.libusb_init.argtypes = [ctypes.POINTER(c_void_p)]
@@ -260,10 +255,6 @@ class _LibUSB:
         lib.libusb_error_name.argtypes = [c_int]
         lib.libusb_error_name.restype = ctypes.c_char_p
 
-        # Optional: libusb_open_device_with_vid_pid
-        lib.libusb_open_device_with_vid_pid.argtypes = [c_void_p, c_uint16, c_uint16]
-        lib.libusb_open_device_with_vid_pid.restype = c_void_p
-
     def err_name(self, code: int) -> str:
         raw = self.lib.libusb_error_name(code)
         return raw.decode("utf-8", errors="replace") if raw else f"err {code}"
@@ -281,7 +272,6 @@ class LinuxEliteUSBController:
         expected_serial: Optional[str] = None,
         on_event: Optional[Callable[[GIPFrame], None]] = None,
         on_disconnect: Optional[Callable[[], None]] = None,
-        trace: Optional[Callable[[str], None]] = None,
     ) -> None:
         self.inbox = FrameInbox()
         self.sequence = GIPSequence()
@@ -289,7 +279,6 @@ class LinuxEliteUSBController:
         self.expected_serial = expected_serial
         self.on_event = on_event
         self.on_disconnect = on_disconnect
-        self.trace = trace
 
         self.serial_number: Optional[str] = None
         self.device_info: Optional[DeviceInfo] = None
@@ -316,15 +305,11 @@ class LinuxEliteUSBController:
         self._last_live_frame = time.monotonic()
         self._restart_expected_until: Optional[float] = None
         self._last_rumble = 0.0
-        self._started = time.monotonic()
 
     @property
     def is_open(self) -> bool:
         with self._state_lock:
             return self._open and not self._closed
-
-    def _ts(self) -> str:
-        return f"{time.monotonic() - self._started:8.3f}"
 
     def open(self) -> None:
         if os.geteuid() != 0:
@@ -430,7 +415,6 @@ class LinuxEliteUSBController:
                 if rc != LIBUSB_SUCCESS:
                     raise ControllerError.usb(f"libusb_open failed: {usb.err_name(rc)}")
 
-                # Read USB serial string if not already known
                 serial_val = self.serial_number
                 if desc.iSerialNumber:
                     buf = ctypes.create_string_buffer(256)
@@ -514,8 +498,6 @@ class LinuxEliteUSBController:
         with self._send_lock:
             if not self.is_open or not self._handle.value or self._usb is None:
                 raise ControllerError.not_connected()
-            if self.trace:
-                self.trace(f"{self._ts()} > {hex_string(raw)}")
             buf = (ctypes.c_uint8 * len(raw))(*raw)
             transferred = ctypes.c_int(0)
             rc = self._usb.lib.libusb_interrupt_transfer(
@@ -590,16 +572,12 @@ class LinuxEliteUSBController:
                 return
 
             consecutive_errors += 1
-            if self.trace:
-                self.trace(f"{self._ts()} read error {self._usb.err_name(rc)}")
             if consecutive_errors >= 20:
                 self._handle_disconnect()
                 return
             time.sleep(0.02)
 
     def _handle_incoming(self, raw: bytes) -> None:
-        if self.trace:
-            self.trace(f"{self._ts()} < {hex_string(raw)}")
         frame = GIPFrame.parse(raw)
         if frame is None:
             return
@@ -642,8 +620,6 @@ class LinuxEliteUSBController:
                         self._restart_expected_until = None
                         restarted = True
             if restarted:
-                if self.trace:
-                    self.trace(f"{self._ts()} controller restarted, re-sending init")
                 threading.Thread(target=self._send_init_once, daemon=True).start()
             if self.on_event:
                 self.on_event(frame)

@@ -47,12 +47,9 @@ class FrameInbox:
                     return None
                 self._cond.wait(timeout=remaining)
 
-    def remove_all(self, match: Optional[Callable[[GIPFrame], bool]] = None) -> None:
+    def remove_all(self, match: Callable[[GIPFrame], bool]) -> None:
         with self._cond:
-            if match is None:
-                self._frames.clear()
-            else:
-                self._frames = deque(f for f in self._frames if not match(f))
+            self._frames = deque(f for f in self._frames if not match(f))
 
 
 class ControllerError(Exception):
@@ -135,10 +132,6 @@ class ControllerSession:
     @property
     def _stray_window(self) -> float:
         return self.timeout * 2.0 + 0.25
-
-    def exclusive(self, fn: Callable[[], object]):
-        with self._lock:
-            return fn()
 
     def _absorb_strays(self) -> None:
         for stray in self._strays:
@@ -384,15 +377,14 @@ class ControllerSession:
 
     # Live effects
 
-    def preview_light(self, color: Optional[RGBColor]) -> None:
+    def preview_light(self, color: RGBColor) -> None:
         with self._lock:
             try:
                 self.unlock()
             except ControllerError as err:
                 if err.code != "customProfileActive":
                     raise
-            rgb = (color.red, color.green, color.blue) if color is not None else None
-            self.link.send(GIPPackets.led_preview(self.sequence, rgb))
+            self.link.send(GIPPackets.led_preview(self.sequence, (color.red, color.green, color.blue)))
 
     def end_light_preview(self) -> None:
         self.link.send(GIPPackets.led_preview_end(self.sequence))

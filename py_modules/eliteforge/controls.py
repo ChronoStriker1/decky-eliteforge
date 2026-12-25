@@ -6,8 +6,6 @@ from dataclasses import dataclass
 from enum import Enum, IntEnum
 from typing import Optional
 
-from .gip import bytes_from_hex
-
 
 class GamepadButton(IntEnum):
     A = 0x04
@@ -26,14 +24,6 @@ class GamepadButton(IntEnum):
     @property
     def key(self) -> str:
         return _BUTTON_KEYS[self]
-
-    @property
-    def label(self) -> str:
-        return _BUTTON_LABELS[self]
-
-    @property
-    def short_label(self) -> str:
-        return _BUTTON_SHORT_LABELS[self]
 
     @classmethod
     def from_key(cls, key: str) -> "GamepadButton":
@@ -55,36 +45,6 @@ _BUTTON_KEYS = {
     GamepadButton.RIGHT_STICK: "rightStick",
 }
 _KEY_TO_BUTTON = {v: k for k, v in _BUTTON_KEYS.items()}
-
-_BUTTON_LABELS = {
-    GamepadButton.A: "A",
-    GamepadButton.B: "B",
-    GamepadButton.X: "X",
-    GamepadButton.Y: "Y",
-    GamepadButton.DPAD_UP: "D-pad Up",
-    GamepadButton.DPAD_DOWN: "D-pad Down",
-    GamepadButton.DPAD_LEFT: "D-pad Left",
-    GamepadButton.DPAD_RIGHT: "D-pad Right",
-    GamepadButton.LEFT_BUMPER: "Left Bumper",
-    GamepadButton.RIGHT_BUMPER: "Right Bumper",
-    GamepadButton.LEFT_STICK: "Left Stick Click",
-    GamepadButton.RIGHT_STICK: "Right Stick Click",
-}
-
-_BUTTON_SHORT_LABELS = {
-    GamepadButton.A: "A",
-    GamepadButton.B: "B",
-    GamepadButton.X: "X",
-    GamepadButton.Y: "Y",
-    GamepadButton.DPAD_UP: "↑",
-    GamepadButton.DPAD_DOWN: "↓",
-    GamepadButton.DPAD_LEFT: "←",
-    GamepadButton.DPAD_RIGHT: "→",
-    GamepadButton.LEFT_BUMPER: "LB",
-    GamepadButton.RIGHT_BUMPER: "RB",
-    GamepadButton.LEFT_STICK: "LS",
-    GamepadButton.RIGHT_STICK: "RS",
-}
 
 
 class RemappableControl(str, Enum):
@@ -112,24 +72,12 @@ class RemappableControl(str, Enum):
         return _CONTROL_NATIVE.get(self)
 
     @property
-    def is_paddle(self) -> bool:
-        return self in PADDLE_CONTROLS
-
-    @property
     def is_trigger(self) -> bool:
         return self in TRIGGER_CONTROLS
 
     @property
     def mapping_offset(self) -> int:
         return _CONTROL_OFFSETS[self]
-
-    @property
-    def label(self) -> str:
-        return _CONTROL_LABELS[self]
-
-    @property
-    def short_label(self) -> str:
-        return _CONTROL_SHORT_LABELS[self]
 
 
 BUTTON_CONTROLS: tuple[RemappableControl, ...] = (
@@ -159,20 +107,7 @@ TRIGGER_CONTROLS: tuple[RemappableControl, ...] = (
     RemappableControl.RIGHT_TRIGGER,
 )
 
-_CONTROL_NATIVE = {
-    RemappableControl.A: GamepadButton.A,
-    RemappableControl.B: GamepadButton.B,
-    RemappableControl.X: GamepadButton.X,
-    RemappableControl.Y: GamepadButton.Y,
-    RemappableControl.DPAD_UP: GamepadButton.DPAD_UP,
-    RemappableControl.DPAD_DOWN: GamepadButton.DPAD_DOWN,
-    RemappableControl.DPAD_LEFT: GamepadButton.DPAD_LEFT,
-    RemappableControl.DPAD_RIGHT: GamepadButton.DPAD_RIGHT,
-    RemappableControl.LEFT_BUMPER: GamepadButton.LEFT_BUMPER,
-    RemappableControl.RIGHT_BUMPER: GamepadButton.RIGHT_BUMPER,
-    RemappableControl.LEFT_STICK: GamepadButton.LEFT_STICK,
-    RemappableControl.RIGHT_STICK: GamepadButton.RIGHT_STICK,
-}
+_CONTROL_NATIVE = {c: GamepadButton[c.name] for c in BUTTON_CONTROLS}
 
 _CONTROL_OFFSETS = {
     RemappableControl.PADDLE_UPPER_RIGHT: 1,
@@ -195,112 +130,10 @@ _CONTROL_OFFSETS = {
     RemappableControl.RIGHT_TRIGGER: 18,
 }
 
-_CONTROL_LABELS = {
-    RemappableControl.LEFT_TRIGGER: "Left Trigger",
-    RemappableControl.RIGHT_TRIGGER: "Right Trigger",
-    RemappableControl.PADDLE_UPPER_RIGHT: "P1 (Upper Right Paddle)",
-    RemappableControl.PADDLE_LOWER_RIGHT: "P2 (Lower Right Paddle)",
-    RemappableControl.PADDLE_UPPER_LEFT: "P3 (Upper Left Paddle)",
-    RemappableControl.PADDLE_LOWER_LEFT: "P4 (Lower Left Paddle)",
-    **{c: b.label for c, b in _CONTROL_NATIVE.items()},
-}
-
-_CONTROL_SHORT_LABELS = {
-    RemappableControl.LEFT_TRIGGER: "LT",
-    RemappableControl.RIGHT_TRIGGER: "RT",
-    RemappableControl.PADDLE_UPPER_RIGHT: "P1",
-    RemappableControl.PADDLE_LOWER_RIGHT: "P2",
-    RemappableControl.PADDLE_UPPER_LEFT: "P3",
-    RemappableControl.PADDLE_LOWER_LEFT: "P4",
-    **{c: b.short_label for c, b in _CONTROL_NATIVE.items()},
-}
-
-
-def _build_keyboard_names() -> dict[int, str]:
-    table: dict[int, str] = {}
-    for idx, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
-        table[0x04 + idx] = ch
-    for idx, ch in enumerate("1234567890"):
-        table[0x1E + idx] = ch
-    table.update(
-        {
-            0x28: "Return",
-            0x29: "Escape",
-            0x2A: "Backspace",
-            0x2B: "Tab",
-            0x2C: "Space",
-            0x2D: "-",
-            0x2E: "=",
-            0x2F: "[",
-            0x30: "]",
-            0x31: "\\",
-            0x33: ";",
-            0x34: "'",
-            0x35: "`",
-            0x36: ",",
-            0x37: ".",
-            0x38: "/",
-            0x39: "Caps Lock",
-            0x46: "Print Screen",
-            0x47: "Scroll Lock",
-            0x48: "Pause",
-            0x49: "Insert",
-            0x4A: "Home",
-            0x4B: "Page Up",
-            0x4C: "Delete",
-            0x4D: "End",
-            0x4E: "Page Down",
-            0x4F: "Right Arrow",
-            0x50: "Left Arrow",
-            0x51: "Down Arrow",
-            0x52: "Up Arrow",
-            0x53: "Num Lock",
-            0x54: "Keypad /",
-            0x55: "Keypad *",
-            0x56: "Keypad -",
-            0x57: "Keypad +",
-            0x58: "Keypad Enter",
-            0x59: "Keypad 1",
-            0x5A: "Keypad 2",
-            0x5B: "Keypad 3",
-            0x5C: "Keypad 4",
-            0x5D: "Keypad 5",
-            0x5E: "Keypad 6",
-            0x5F: "Keypad 7",
-            0x60: "Keypad 8",
-            0x61: "Keypad 9",
-            0x62: "Keypad 0",
-            0x63: "Keypad .",
-            0x65: "Menu",
-            0xE0: "Left Control",
-            0xE1: "Left Shift",
-            0xE2: "Left Alt",
-            0xE3: "Left Windows",
-            0xE4: "Right Control",
-            0xE5: "Right Shift",
-            0xE6: "Right Alt",
-            0xE7: "Right Windows",
-        }
-    )
-    for idx in range(12):
-        table[0x3A + idx] = f"F{idx + 1}"
-    return table
-
-
-KEYBOARD_NAMES: dict[int, str] = _build_keyboard_names()
-
 
 @dataclass(frozen=True)
 class KeyboardKey:
     usage: int
-
-    @property
-    def label(self) -> str:
-        return KEYBOARD_NAMES.get(self.usage, f"Key 0x{self.usage:02X}")
-
-    @classmethod
-    def all_keys(cls) -> list["KeyboardKey"]:
-        return [cls(u) for u in sorted(KEYBOARD_NAMES.keys())]
 
 
 @dataclass(frozen=True)
@@ -328,20 +161,6 @@ class Assignment:
     @classmethod
     def from_key(cls, key: KeyboardKey) -> "Assignment":
         return cls("key", key=key)
-
-    @property
-    def label(self) -> str:
-        if self.kind == "standard":
-            return "Default"
-        if self.kind == "disabled":
-            return "Unmapped"
-        if self.kind == "shift":
-            return "Shift"
-        if self.kind == "button" and self.button is not None:
-            return self.button.label
-        if self.kind == "key" and self.key is not None:
-            return f"Key: {self.key.label}"
-        return "Default"
 
     def to_dict(self) -> dict:
         if self.kind == "button" and self.button is not None:
@@ -409,7 +228,7 @@ class MappingLayout:
         RemappableControl.RIGHT_TRIGGER: RIGHT_TRIGGER_KEYBOARD_FLAG,
     }
 
-    DEFAULT_PAGE = bytes_from_hex(
+    DEFAULT_PAGE = bytes.fromhex(
         "11 05 07 04 06 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 00 00 00 00 00 00 00 00 00 00 00 64 64 64 64 "
         "ff 00 ff 00 00 00 ff 00 ff 00 00 00 64 ff 00 00 00 30 30 00 00 00 00 00"
     )
@@ -420,7 +239,7 @@ class CurvesLayout:
     CURVE_OFFSETS = (1, 7, 13, 19)  # LX, LY, RX, RY
     INVERSION = 27  # bit 0: left Y, bit 1: right Y
 
-    DEFAULT_PAGE = bytes_from_hex(
+    DEFAULT_PAGE = bytes.fromhex(
         "11 2b 2b 7f 7f bf bf 2b 2b 7f 7f bf bf 2b 2b 7f 7f bf bf 2b 2b 7f 7f bf bf "
         "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
     )
