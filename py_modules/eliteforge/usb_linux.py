@@ -360,34 +360,19 @@ class LinuxEliteUSBController:
             self._reader_thread.start()
 
             # Wait briefly for a HELLO or existing traffic, then send init sequence once.
-            hello_deadline = time.monotonic() + 0.35
-            while time.monotonic() < hello_deadline:
-                with self._state_lock:
-                    if self._hello_seen:
-                        break
-                time.sleep(0.02)
+            self._poll(lambda: self._hello_seen, 0.35)
 
             self._send_init_once()
 
             # Confirm the controller is alive (responds to init or streams status/input).
-            alive_deadline = time.monotonic() + 1.5
-            while time.monotonic() < alive_deadline:
-                with self._state_lock:
-                    if self._frames_received > 0:
-                        break
-                time.sleep(0.02)
+            self._poll(lambda: self._frames_received > 0, 1.5)
 
             if self._frames_received == 0:
                 # Re-try init once in case the first packet woke the controller from idle.
                 with self._state_lock:
                     self._init_sent = False
                 self._send_init_once()
-                alive_deadline = time.monotonic() + 1.2
-                while time.monotonic() < alive_deadline:
-                    with self._state_lock:
-                        if self._frames_received > 0:
-                            break
-                    time.sleep(0.02)
+                self._poll(lambda: self._frames_received > 0, 1.2)
 
             self._keepalive_thread = threading.Thread(
                 target=self._keepalive_loop, name="eliteforge-usb-keepalive", daemon=True
@@ -396,6 +381,15 @@ class LinuxEliteUSBController:
         except Exception:
             self.close()
             raise
+
+    def _poll(self, predicate: Callable[[], bool], seconds: float) -> bool:
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            with self._state_lock:
+                if predicate():
+                    return True
+            time.sleep(0.02)
+        return False
 
     def _open_matching_handle(self, usb: _LibUSB) -> None:
         dev_list = ctypes.POINTER(ctypes.c_void_p)()
