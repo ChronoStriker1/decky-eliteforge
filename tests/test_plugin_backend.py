@@ -474,6 +474,13 @@ class PluginBackendTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_missing_decky_settings_dir_raises_instead_of_falling_back(self) -> None:
+        import decky
+
+        delattr(decky, "DECKY_PLUGIN_SETTINGS_DIR")
+        with self.assertRaises(AttributeError):
+            self.plugin._get_library()
+
 
 if __name__ == "__main__":
     unittest.main()

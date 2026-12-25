@@ -13,7 +13,7 @@ from typing import Any, Callable, Optional
 
 import decky
 
-_PLUGIN_DIR = getattr(decky, "DECKY_PLUGIN_DIR", os.path.dirname(os.path.abspath(__file__)))
+_PLUGIN_DIR = decky.DECKY_PLUGIN_DIR
 _PY_MODULES = os.path.join(_PLUGIN_DIR, "py_modules")
 if _PY_MODULES not in sys.path:
     sys.path.insert(0, _PY_MODULES)
@@ -80,25 +80,23 @@ class Plugin:
 
     def _get_library(self) -> ProfileLibrary:
         if self._library is None:
-            settings_dir = getattr(decky, "DECKY_PLUGIN_SETTINGS_DIR", os.path.join(_PLUGIN_DIR, "settings"))
-            self._library = ProfileLibrary(settings_dir, on_create=self._chown_to_user)
+            self._library = ProfileLibrary(decky.DECKY_PLUGIN_SETTINGS_DIR, on_create=self._chown_to_user)
         return self._library
 
     def _export_dir(self) -> str:
-        home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
-        return os.path.join(home, "EliteForgeProfiles")
+        return os.path.join(decky.DECKY_USER_HOME, "EliteForgeProfiles")
 
     def _picker_start_dir(self) -> str:
         export_dir = self._export_dir()
         if os.path.isdir(export_dir):
             return export_dir
-        home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
+        home = decky.DECKY_USER_HOME
         if os.path.isdir(home):
             return home
         return "/home"
 
     def _is_in_user_home(self, path: str) -> bool:
-        home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
+        home = decky.DECKY_USER_HOME
         try:
             real_home = os.path.realpath(home)
             real_parent = os.path.realpath(os.path.dirname(os.path.abspath(path)))
@@ -121,7 +119,7 @@ class Plugin:
             except KeyError:
                 pass
         if uid is None or gid is None:
-            home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
+            home = decky.DECKY_USER_HOME
             try:
                 st = os.stat(home)
                 uid, gid = st.st_uid, st.st_gid
