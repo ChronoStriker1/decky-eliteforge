@@ -69,6 +69,7 @@ export const CalibrationAndController: React.FC = () => {
   const pulledRef = useRef(false);
   const restingTimerRef = useRef<number | null>(null);
   const prevARef = useRef(false);
+  const wizardSessionRef = useRef(0);
 
   useEffect(() => {
     setNameDraft(state.controllerName);
@@ -76,6 +77,7 @@ export const CalibrationAndController: React.FC = () => {
 
   useEffect(() => {
     return () => {
+      wizardSessionRef.current += 1;
       if (restingTimerRef.current) window.clearTimeout(restingTimerRef.current);
       api.stopLiveCapture();
     };
@@ -91,17 +93,21 @@ export const CalibrationAndController: React.FC = () => {
     }
   };
 
-  const finishCalibration = async (target: CalTarget) => {
+  const finishCalibration = async (target: CalTarget, sessionId: number) => {
+    if (wizardSessionRef.current !== sessionId) return;
     setStage({ kind: "finishing" });
     await api.calibrationPulse(30, 300);
+    if (wizardSessionRef.current !== sessionId) return;
     try {
       let reading: CalibrationReading | undefined;
       for (let i = 0; i < 5; i++) {
         const res = await api.calibrationRead(target);
+        if (wizardSessionRef.current !== sessionId) return;
         if (!res.ok || !res.reading) throw new Error(res.error ?? "Failed reading calibration.");
         reading = res.reading;
         if (!reading.isCollecting) break;
         await new Promise((r) => setTimeout(r, 500));
+        if (wizardSessionRef.current !== sessionId) return;
       }
       if (!reading || reading.isCollecting) {
         setStage({ kind: "unfinished" });
@@ -111,25 +117,34 @@ export const CalibrationAndController: React.FC = () => {
       setStage({ kind: "done" });
       for (let i = 0; i < 2; i++) {
         await new Promise((r) => setTimeout(r, 200));
+        if (wizardSessionRef.current !== sessionId) return;
         await api.calibrationPulse(30, 250);
+        if (wizardSessionRef.current !== sessionId) return;
       }
       await stopLiveCapture();
     } catch (err) {
+      if (wizardSessionRef.current !== sessionId) return;
       setCalError(String(err));
       setStage({ kind: "unfinished" });
     }
   };
 
   const startWizard = async (target: CalTarget) => {
+    const sessionId = ++wizardSessionRef.current;
     setCalTarget(target);
     setCalError(null);
     setAfter(null);
     clearMotion();
     setStage({ kind: "starting" });
     const prevRes = await api.calibrationRead(target);
+    if (wizardSessionRef.current !== sessionId) return;
     if (prevRes.ok && prevRes.reading) setBefore(prevRes.reading);
 
     const startRes = await api.calibrationStart(target);
+    if (wizardSessionRef.current !== sessionId) {
+      if (startRes.ok) await stopLiveCapture();
+      return;
+    }
     if (!startRes.ok) {
       setCalError(startRes.error ?? "Failed to start calibration.");
       setStage({ kind: "idle" });
@@ -230,13 +245,16 @@ export const CalibrationAndController: React.FC = () => {
       const resting = isTrig ? rawTrig <= 100 : radius < 0.2;
       if (resting && restingTimerRef.current === null) {
         const nextStage = stage.next;
+        const sessionId = wizardSessionRef.current;
         restingTimerRef.current = window.setTimeout(async () => {
           restingTimerRef.current = null;
+          if (wizardSessionRef.current !== sessionId) return;
           if (!nextStage) {
-            await finishCalibration(calTarget);
+            await finishCalibration(calTarget, sessionId);
             return;
           }
           await api.calibrationPulse(10, 300);
+          if (wizardSessionRef.current !== sessionId) return;
           if (nextStage.kind === "push") {
             setStage(nextStage);
           } else if (nextStage.kind === "pulls") {
@@ -329,6 +347,7 @@ export const CalibrationAndController: React.FC = () => {
           )}
           <DialogButton
             onClick={async () => {
+              wizardSessionRef.current += 1;
               clearMotion();
               setStage({ kind: "idle" });
               setCalTarget(null);
