@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { api } from "../api";
 import {
+  CalibrationReading,
   cloneProfile,
   EliteProfile,
   InputState,
@@ -212,12 +213,22 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const onWaiting = addEventListener<[WaitingDefaultState]>("elite_waiting_default", (waitingDefault) => {
       setState((prev) => ({ ...prev, waitingDefault }));
     });
+    const onCalibration = addEventListener<[{ target: string; reading: CalibrationReading }]>(
+      "elite_calibration_updated",
+      (payload) => {
+        setState((prev) => ({
+          ...prev,
+          calibrations: { ...prev.calibrations, [payload.target]: payload.reading },
+        }));
+      }
+    );
 
     return () => {
       removeEventListener("elite_presence", onPresence);
       removeEventListener("elite_input", onInput);
       removeEventListener("elite_capture_changed", onCapture);
       removeEventListener("elite_waiting_default", onWaiting);
+      removeEventListener("elite_calibration_updated", onCalibration);
     };
   }, [refreshState, toast]);
 

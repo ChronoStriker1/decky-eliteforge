@@ -427,6 +427,44 @@ class PluginBackendTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_calibration_read_emits_updated_reading(self) -> None:
+        import main
+        from eliteforge.calibration import CalibrationReading, CalibrationTarget
+
+        reading = CalibrationReading(
+            target=CalibrationTarget.LEFT_STICK,
+            state_kind="finished",
+            collecting_mask=0,
+            values=(849, 3233, 883, 3248),
+        )
+
+        class FakeSession:
+            def read_calibration(self, target: object) -> CalibrationReading:
+                return reading
+
+        class FakeUSBController:
+            def __init__(self, **kwargs: object) -> None:
+                self.is_open = False
+                self.device_info = None
+                self.session = FakeSession()
+
+            def open(self) -> None:
+                self.is_open = True
+
+            def close(self) -> None:
+                self.is_open = False
+
+        async def run() -> None:
+            with mock.patch.object(main, "LinuxEliteUSBController", FakeUSBController):
+                res = await self.plugin.calibration_read("leftStick")
+            self.assertTrue(res["ok"])
+            self.assertIn(
+                ("elite_calibration_updated", {"target": "leftStick", "reading": reading.to_dict()}),
+                self.emitted,
+            )
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main()

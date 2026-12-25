@@ -703,7 +703,7 @@ class Plugin:
             return _err(str(err))
 
     async def calibration_read(self, target_key: str) -> dict[str, Any]:
-        def _work() -> dict[str, Any]:
+        def _work() -> tuple[str, dict[str, Any]]:
             target = CalibrationTarget.from_key(target_key)
             with self._usb_lock:
                 ctrl, is_temp = self._open_temp_or_live()
@@ -714,10 +714,12 @@ class Plugin:
                         ctrl.close()
             with self._state_lock:
                 self._calibrations[target.key] = reading
-            return _ok({"reading": reading})
+            return target.key, reading
 
         try:
-            return await asyncio.to_thread(_work)
+            key, reading = await asyncio.to_thread(_work)
+            await decky.emit("elite_calibration_updated", {"target": key, "reading": reading})
+            return _ok({"reading": reading})
         except ControllerError as err:
             return _err(err.message, err.code)
         except Exception as err:
