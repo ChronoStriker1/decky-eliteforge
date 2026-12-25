@@ -88,6 +88,15 @@ class Plugin:
         home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
         return os.path.join(home, "EliteForgeProfiles")
 
+    def _picker_start_dir(self) -> str:
+        export_dir = self._export_dir()
+        if os.path.isdir(export_dir):
+            return export_dir
+        home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
+        if os.path.isdir(home):
+            return home
+        return "/home"
+
     def _is_in_user_home(self, path: str) -> bool:
         home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
         try:
@@ -843,7 +852,7 @@ class Plugin:
                     if path not in seen:
                         seen.add(path)
                         files.append({"name": os.path.basename(path), "path": path})
-        return _ok({"exportDir": export_dir, "files": files})
+        return _ok({"exportDir": export_dir, "startDir": self._picker_start_dir(), "files": files})
 
     async def library_import_file(self, file_path: str) -> dict[str, Any]:
         try:

@@ -63,9 +63,10 @@ export const api = {
   ),
   libraryDelete: callable<[string], RpcBase & { library?: ProfileLibraryState }>("library_delete"),
   libraryExportFile: callable<[EliteProfile], RpcBase & { path?: string }>("library_export_file"),
-  listExportFiles: callable<[], RpcBase & { exportDir?: string; files?: { name: string; path: string }[] }>(
-    "list_export_files"
-  ),
+  listExportFiles: callable<
+    [],
+    RpcBase & { exportDir?: string; startDir?: string; files?: { name: string; path: string }[] }
+  >("list_export_files"),
   libraryImportFile: callable<[string], RpcBase & { profile?: EliteProfile; library?: ProfileLibraryState }>(
     "library_import_file"
   ),

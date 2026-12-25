@@ -465,6 +465,22 @@ class PluginBackendTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_list_export_files_returns_existing_picker_start_dir(self) -> None:
+        async def run() -> None:
+            export_dir = os.path.join(self.tmp.name, "EliteForgeProfiles")
+            self.assertFalse(os.path.exists(export_dir))
+
+            before = await self.plugin.list_export_files()
+            self.assertTrue(before["ok"])
+            self.assertEqual(before.get("startDir"), self.tmp.name)
+
+            os.mkdir(export_dir)
+            after = await self.plugin.list_export_files()
+            self.assertTrue(after["ok"])
+            self.assertEqual(after.get("startDir"), export_dir)
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -38,12 +38,13 @@ export const LibraryPage: React.FC = () => {
 
   const handleBrowseImport = async () => {
     try {
-      const startPath = state.exportDir || "/home";
+      const listed = await api.listExportFiles();
+      const startPath = (listed.ok && listed.startDir) || state.exportDir || "/home";
       const res = await openFilePicker(
         FileSelectionType.FILE,
         startPath,
         true,
-        false,
+        true,
         undefined,
         ["elitesetup", "eliteprofile", "xbe2profile", "json"]
       );
