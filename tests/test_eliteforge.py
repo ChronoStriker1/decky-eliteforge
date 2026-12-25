@@ -537,8 +537,8 @@ class CodecTests(unittest.TestCase):
 
     def test_defaults_use_recommended_dead_zone(self) -> None:
         profile = EliteProfile.factory_default(name="x")
-        self.assertEqual(profile.left_stick.dead_zone_percent, 11)
-        self.assertEqual(profile.right_stick.dead_zone_percent, 11)
+        self.assertEqual(profile.left_stick.dead_zone, 28)
+        self.assertEqual(profile.right_stick.dead_zone, 28)
         self.assertEqual(profile.left_stick.preset, CurvePreset.STANDARD)
         self.assertTrue(profile.has_default_settings)
         pages = ProfileCodec.encode(profile)

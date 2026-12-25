@@ -179,17 +179,10 @@ class StickSettings:
             points[2] = CurvePoint(x2, points[2].y)
         return StickCurve((points[0], points[1], points[2]))
 
-    @property
-    def dead_zone_percent(self) -> int:
-        return _round_half_up(self.dead_zone / 255.0 * 100.0)
-
     def to_dict(self) -> dict:
         return {
             "curve": self.curve.to_dict(),
             "invertY": self.invert_y,
-            "deadZone": self.dead_zone,
-            "deadZonePercent": self.dead_zone_percent,
-            "preset": self.preset.value if self.preset else None,
         }
 
     @classmethod
