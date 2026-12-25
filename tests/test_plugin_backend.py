@@ -481,6 +481,28 @@ class PluginBackendTests(unittest.TestCase):
         with self.assertRaises(AttributeError):
             self.plugin._get_library()
 
+    def test_close_logs_warning_when_kernel_driver_reattach_fails(self) -> None:
+        import ctypes
+        from eliteforge.usb_linux import LIBUSB_ERROR_BUSY, LinuxEliteUSBController
+
+        ctrl = LinuxEliteUSBController()
+        fake_lib = mock.Mock()
+        fake_lib.libusb_attach_kernel_driver.return_value = LIBUSB_ERROR_BUSY
+        fake_usb = mock.Mock(lib=fake_lib)
+        fake_usb.err_name.return_value = "LIBUSB_ERROR_BUSY"
+        ctrl._usb = fake_usb
+        ctrl._handle = ctypes.c_void_p(1)
+        ctrl._ctx = ctypes.c_void_p(2)
+        ctrl._reattach_driver = True
+        ctrl._open = True
+
+        with self.assertLogs("eliteforge.usb_linux", level="WARNING") as logs:
+            ctrl.close()
+        self.assertTrue(any("LIBUSB_ERROR_BUSY" in msg for msg in logs.output))
+        fake_lib.libusb_release_interface.assert_called_once()
+        fake_lib.libusb_close.assert_called_once()
+        fake_lib.libusb_exit.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

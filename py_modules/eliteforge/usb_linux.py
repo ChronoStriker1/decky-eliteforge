@@ -10,6 +10,7 @@ import ctypes
 import ctypes.util
 from dataclasses import dataclass
 import glob
+import logging
 import os
 import threading
 import time
@@ -18,6 +19,8 @@ from typing import Callable, Optional
 from .gip import GIPCommand, GIPFrame, GIPOptions, GIPPackets, GIPSequence
 from .input_state import DeviceInfo
 from .session import ControllerError, ControllerSession, FrameInbox
+
+_logger = logging.getLogger(__name__)
 
 VENDOR_ID = 0x045E
 PRODUCT_ID_WIRED = 0x0B00
@@ -450,26 +453,16 @@ class LinuxEliteUSBController:
         if usb is not None:
             with self._send_lock:
                 if self._handle.value:
-                    try:
-                        usb.lib.libusb_release_interface(self._handle, GIP_INTERFACE)
-                    except Exception:
-                        pass
+                    usb.lib.libusb_release_interface(self._handle, GIP_INTERFACE)
                     if self._reattach_driver:
-                        try:
-                            usb.lib.libusb_attach_kernel_driver(self._handle, GIP_INTERFACE)
-                        except Exception:
-                            pass
+                        rc = usb.lib.libusb_attach_kernel_driver(self._handle, GIP_INTERFACE)
+                        if rc != LIBUSB_SUCCESS:
+                            _logger.warning("libusb_attach_kernel_driver failed: %s", usb.err_name(rc))
                         self._reattach_driver = False
-                    try:
-                        usb.lib.libusb_close(self._handle)
-                    except Exception:
-                        pass
+                    usb.lib.libusb_close(self._handle)
                     self._handle = ctypes.c_void_p(None)
             if self._ctx.value:
-                try:
-                    usb.lib.libusb_exit(self._ctx)
-                except Exception:
-                    pass
+                usb.lib.libusb_exit(self._ctx)
                 self._ctx = ctypes.c_void_p(None)
 
     def expect_restart(self) -> None:
