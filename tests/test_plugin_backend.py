@@ -338,7 +338,7 @@ class PluginBackendTests(unittest.TestCase):
         async def run() -> None:
             self.plugin._slots_serial = "SERIAL-A"
             with mock.patch.object(main, "LinuxEliteUSBController", FakeUSBController):
-                res = await self.plugin.reset_all_slots(True)
+                res = await self.plugin.reset_all_slots()
             self.assertFalse(res["ok"])
             self.assertEqual(res["code"], "differentController")
             self.assertEqual(seen_expected, ["SERIAL-A"])
@@ -347,7 +347,7 @@ class PluginBackendTests(unittest.TestCase):
             live = FakeUSBController()
             live.is_open = True
             self.plugin._live_ctrl = live
-            res_live = await self.plugin.reset_all_slots(True)
+            res_live = await self.plugin.reset_all_slots()
             self.assertFalse(res_live["ok"])
             self.assertEqual(res_live["code"], "differentController")
             self.assertEqual(writes, [])
@@ -381,7 +381,7 @@ class PluginBackendTests(unittest.TestCase):
         async def run() -> None:
             self.assertIsNone(self.plugin._slots_serial)
             with mock.patch.object(main, "LinuxEliteUSBController", FakeUSBController):
-                res = await self.plugin.reset_all_slots(True)
+                res = await self.plugin.reset_all_slots()
             self.assertTrue(res["ok"])
             self.assertEqual(self.plugin._slots_serial, "SERIAL-B")
             self.assertEqual(res.get("slotsSerial"), "SERIAL-B")

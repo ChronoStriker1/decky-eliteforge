@@ -36,7 +36,7 @@ export const api = {
     RpcBase & { slot?: number; profile?: EliteProfile; blankSlots?: number[]; library?: ProfileLibraryState }
   >("reset_slot"),
   resetAllSlots: callable<
-    [boolean],
+    [],
     RpcBase & {
       slots?: Record<string, EliteProfile>;
       blankSlots?: number[];

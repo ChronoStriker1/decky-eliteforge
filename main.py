@@ -471,18 +471,14 @@ class Plugin:
         )
         return await self.write_slot(slot_num, profile.to_dict(), library_id=None)
 
-    async def reset_all_slots(self, recommended_dead_zone: bool = True) -> dict[str, Any]:
+    async def reset_all_slots(self) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
             expected_serial = self._slots_serial
             with self._open_temp_or_live(expected_serial=expected_serial) as (ctrl, _):
                 self._wait_for_default_profile(ctrl)
                 updated: dict[int, EliteProfile] = {}
                 for slot_num in (1, 2, 3):
-                    profile = (
-                        EliteProfile.factory_default(name=f"Profile {slot_num}")
-                        if recommended_dead_zone
-                        else ProfileCodec.decode(SlotPages.factory_default(), name=f"Profile {slot_num}")
-                    )
+                    profile = EliteProfile.factory_default(name=f"Profile {slot_num}")
                     pages = ProfileCodec.encode(profile)
                     ctrl.session.write_slot(slot_num, pages)
                     updated[slot_num] = ProfileCodec.decode(pages, name=f"Profile {slot_num}")

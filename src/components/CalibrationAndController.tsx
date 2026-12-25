@@ -479,7 +479,7 @@ export const CalibrationAndController: React.FC = () => {
           <ButtonItem
             layout="below"
             disabled={Boolean(busy) || !state.presence.usbConnected}
-            onClick={() => resetAllSlots(true)}
+            onClick={() => resetAllSlots()}
           >
             Reset All 3 Controller Profiles to Defaults (11% Dead Zone)
           </ButtonItem>

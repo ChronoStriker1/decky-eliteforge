@@ -67,7 +67,7 @@ interface EliteContextValue {
   readController: () => Promise<boolean>;
   saveSlot: (slot: number, profile: EliteProfile, libraryId: string | null) => Promise<boolean>;
   resetSlot: (slot: number, recommendedDeadZone?: boolean) => Promise<boolean>;
-  resetAllSlots: (recommendedDeadZone?: boolean) => Promise<boolean>;
+  resetAllSlots: () => Promise<boolean>;
   writeName: (name: string) => Promise<boolean>;
   testRumble: (lg: number, rg: number, lt: number, rt: number, ms?: number) => Promise<void>;
   previewLight: (color: { red: number; green: number; blue: number } | null, brightness: number) => Promise<void>;
@@ -310,34 +310,31 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [applySavedSlot, toast]
   );
 
-  const resetAllSlots = useCallback(
-    async (recommendedDeadZone = true) => {
-      setError(null);
-      setBusy("Resetting all 3 profiles…");
-      try {
-        const res = await api.resetAllSlots(recommendedDeadZone);
-        if (!res.ok) {
-          setError(res.error ?? "Failed to reset profiles.");
-          return false;
-        }
-        if (res.slots) {
-          setSharedSlots(() => res.slots!);
-          setState((prev) => ({
-            ...prev,
-            slots: res.slots!,
-            blankSlots: res.blankSlots ?? [],
-            library: res.library ?? prev.library,
-          }));
-          syncDraftsFromSlots(res.slots, true);
-        }
-        toast("EliteForge", "Reset all 3 profiles to defaults");
-        return true;
-      } finally {
-        setBusy(null);
+  const resetAllSlots = useCallback(async () => {
+    setError(null);
+    setBusy("Resetting all 3 profiles…");
+    try {
+      const res = await api.resetAllSlots();
+      if (!res.ok) {
+        setError(res.error ?? "Failed to reset profiles.");
+        return false;
       }
-    },
-    [syncDraftsFromSlots, toast]
-  );
+      if (res.slots) {
+        setSharedSlots(() => res.slots!);
+        setState((prev) => ({
+          ...prev,
+          slots: res.slots!,
+          blankSlots: res.blankSlots ?? [],
+          library: res.library ?? prev.library,
+        }));
+        syncDraftsFromSlots(res.slots, true);
+      }
+      toast("EliteForge", "Reset all 3 profiles to defaults");
+      return true;
+    } finally {
+      setBusy(null);
+    }
+  }, [syncDraftsFromSlots, toast]);
 
   const writeName = useCallback(
     async (name: string) => {
