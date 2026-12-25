@@ -56,13 +56,11 @@ class PluginBackendTests(unittest.TestCase):
             prof = created["profile"]
             self.assertEqual(prof["name"], "Halo Paddles")
 
-            # Remap P1 -> A, P3 -> LB and save
             prof["buttons"]["paddleUpperRight"] = {"kind": "button", "button": "a", "code": 4}
             prof["buttons"]["paddleUpperLeft"] = {"kind": "button", "button": "leftBumper", "code": 12}
             saved = await self.plugin.library_save(prof)
             self.assertTrue(saved["ok"])
 
-            # Export to .elitesetup file and re-import
             exported = await self.plugin.library_export_file(saved["profile"])
             self.assertTrue(exported["ok"])
             self.assertTrue(os.path.isfile(exported["path"]))
@@ -79,14 +77,9 @@ class PluginBackendTests(unittest.TestCase):
                 "a",
             )
 
-            # Duplicate, rename, delete
             dup = await self.plugin.library_duplicate(prof["id"], "Halo v2")
             self.assertTrue(dup["ok"])
             self.assertEqual(dup["profile"]["name"], "Halo v2")
-
-            ren = await self.plugin.library_rename(dup["profile"]["id"], "Halo Ranked")
-            self.assertTrue(ren["ok"])
-            self.assertEqual(ren["profile"]["name"], "Halo Ranked")
 
             deleted = await self.plugin.library_delete(prof["id"])
             self.assertTrue(deleted["ok"])
@@ -100,9 +93,9 @@ class PluginBackendTests(unittest.TestCase):
             self.assertTrue(res["ok"])
             self.assertEqual(res["phase"], "rest")
             # Feed a raw 0x0C elite frame directly
-            from eliteforge.gip import GIPCommand, GIPFrame, bytes_from_hex
+            from eliteforge.gip import GIPCommand, GIPFrame
 
-            payload = bytes_from_hex("00 00 3f 01 00 00 8a fd 96 01 84 05 21 fe 00 03 00")
+            payload = bytes.fromhex("00 00 3f 01 00 00 8a fd 96 01 84 05 21 fe 00 03 00")
             self.plugin._on_usb_frame(GIPFrame(GIPCommand.ELITE_INPUT, 0, 1, payload))
             chk = await self.plugin.stick_check_get()
             self.assertEqual(chk["leftStick"]["restSamples"], 1)

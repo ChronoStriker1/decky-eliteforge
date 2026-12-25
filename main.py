@@ -9,7 +9,7 @@ import pwd
 import sys
 import threading
 import time
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import decky
 
@@ -296,12 +296,7 @@ class Plugin:
                 self._device_info = ctrl.device_info
         return ctrl, True
 
-    def _wait_for_default_profile(
-        self,
-        ctrl: LinuxEliteUSBController,
-        target_slot: int,
-        timeout_seconds: float = 60.0,
-    ) -> None:
+    def _wait_for_default_profile(self, ctrl: LinuxEliteUSBController) -> None:
         slot = ctrl.session.probe_active_slot()
         with self._state_lock:
             self._active_slot = slot
@@ -311,33 +306,25 @@ class Plugin:
         self._cancel_wait_event.clear()
         with self._state_lock:
             self._waiting_default = True
-            self._waiting_info = {"waiting": True, "activeSlot": slot, "targetSlot": target_slot}
+            self._waiting_info = {"waiting": True, "activeSlot": slot}
         self._emit_threadsafe("elite_waiting_default", dict(self._waiting_info))
 
-        deadline = time.monotonic() + timeout_seconds
+        deadline = time.monotonic() + 60.0
         try:
             while time.monotonic() < deadline:
                 if self._cancel_wait_event.is_set():
                     raise ControllerError("cancelled", "Save cancelled while waiting for Profile 0 (Default).")
                 if not ctrl.is_open:
                     raise ControllerError.not_connected()
+                probed = ctrl.session.probe_active_slot()
                 with self._state_lock:
-                    live_slot = self._active_slot
-                if live_slot == 0:
-                    # Verify via unlock probe before proceeding
-                    probed = ctrl.session.probe_active_slot()
-                    if probed == 0:
-                        return
-                else:
-                    probed = ctrl.session.probe_active_slot()
+                    self._active_slot = probed
+                if probed == 0:
+                    return
+                if probed != self._waiting_info.get("activeSlot"):
                     with self._state_lock:
-                        self._active_slot = probed
-                    if probed == 0:
-                        return
-                    if probed != self._waiting_info.get("activeSlot"):
-                        with self._state_lock:
-                            self._waiting_info = {"waiting": True, "activeSlot": probed, "targetSlot": target_slot}
-                        self._emit_threadsafe("elite_waiting_default", dict(self._waiting_info))
+                        self._waiting_info = {"waiting": True, "activeSlot": probed}
+                    self._emit_threadsafe("elite_waiting_default", dict(self._waiting_info))
                 time.sleep(0.35)
             raise ControllerError.custom_profile_active()
         finally:
@@ -345,6 +332,15 @@ class Plugin:
                 self._waiting_default = False
                 self._waiting_info = {"waiting": False}
             self._emit_threadsafe("elite_waiting_default", {"waiting": False})
+
+    async def _run(self, label: str, work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(work)
+        except ControllerError as err:
+            return _err(err.message, err.code)
+        except Exception as err:
+            decky.logger.exception("%s failed", label)
+            return _err(str(err))
 
     # --- Public Decky RPC Methods ---
 
@@ -415,13 +411,7 @@ class Plugin:
                 }
             )
 
-        try:
-            return await asyncio.to_thread(_work)
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except Exception as err:
-            decky.logger.exception("read_controller failed")
-            return _err(str(err))
+        return await self._run("read_controller", _work)
 
     async def write_slot(
         self,
@@ -433,14 +423,17 @@ class Plugin:
             slot_num = int(slot)
             if slot_num not in (1, 2, 3):
                 raise ControllerError.invalid_slot(slot_num)
-            profile = EliteProfile.from_dict(profile_dict, allow_legacy_disabled_triggers=False)
-            pages = ProfileCodec.encode(profile)
+            try:
+                profile = EliteProfile.from_dict(profile_dict, allow_legacy_disabled_triggers=False)
+                pages = ProfileCodec.encode(profile)
+            except CodecError as err:
+                return _err(str(err), "unsupportedAssignment")
             expected_serial = self._slots_serial if library_id is None else None
 
             with self._usb_lock:
                 ctrl, is_temp = self._open_temp_or_live(expected_serial=expected_serial)
                 try:
-                    self._wait_for_default_profile(ctrl, target_slot=slot_num)
+                    self._wait_for_default_profile(ctrl)
                     ctrl.session.write_slot(slot_num, pages)
                     serial = ctrl.serial_number
                 finally:
@@ -467,15 +460,7 @@ class Plugin:
                 }
             )
 
-        try:
-            return await asyncio.to_thread(_work)
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except CodecError as err:
-            return _err(str(err), "unsupportedAssignment")
-        except Exception as err:
-            decky.logger.exception("write_slot failed")
-            return _err(str(err))
+        return await self._run("write_slot", _work)
 
     async def cancel_wait_default(self) -> dict[str, Any]:
         self._cancel_wait_event.set()
@@ -498,7 +483,7 @@ class Plugin:
             with self._usb_lock:
                 ctrl, is_temp = self._open_temp_or_live(expected_serial=expected_serial)
                 try:
-                    self._wait_for_default_profile(ctrl, target_slot=1)
+                    self._wait_for_default_profile(ctrl)
                     updated: dict[int, EliteProfile] = {}
                     for slot_num in (1, 2, 3):
                         profile = (
@@ -532,20 +517,14 @@ class Plugin:
                 }
             )
 
-        try:
-            return await asyncio.to_thread(_work)
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except Exception as err:
-            decky.logger.exception("reset_all_slots failed")
-            return _err(str(err))
+        return await self._run("reset_all_slots", _work)
 
     async def write_controller_name(self, name: str) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
             with self._usb_lock:
                 ctrl, is_temp = self._open_temp_or_live()
                 try:
-                    self._wait_for_default_profile(ctrl, target_slot=0)
+                    self._wait_for_default_profile(ctrl)
                     stored = ctrl.session.write_name(str(name))
                 finally:
                     if is_temp:
@@ -554,13 +533,7 @@ class Plugin:
                 self._controller_name = stored
             return _ok({"controllerName": stored})
 
-        try:
-            return await asyncio.to_thread(_work)
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except Exception as err:
-            decky.logger.exception("write_controller_name failed")
-            return _err(str(err))
+        return await self._run("write_controller_name", _work)
 
     async def test_rumble(
         self,
@@ -583,13 +556,7 @@ class Plugin:
                         ctrl.close()
             return _ok()
 
-        try:
-            return await asyncio.to_thread(_work)
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except Exception as err:
-            decky.logger.exception("test_rumble failed")
-            return _err(str(err))
+        return await self._run("test_rumble", _work)
 
     async def preview_light(
         self,
@@ -613,13 +580,7 @@ class Plugin:
                         ctrl.close()
             return _ok()
 
-        try:
-            return await asyncio.to_thread(_work)
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except Exception as err:
-            decky.logger.exception("preview_light failed")
-            return _err(str(err))
+        return await self._run("preview_light", _work)
 
     # --- Live Capture Mode ---
 
@@ -640,13 +601,7 @@ class Plugin:
             self._emit_threadsafe("elite_capture_changed", {"capturing": True, "reason": "user"})
             return _ok({"capturing": True})
 
-        try:
-            return await asyncio.to_thread(_work)
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except Exception as err:
-            decky.logger.exception("start_live_capture failed")
-            return _err(str(err))
+        return await self._run("start_live_capture", _work)
 
     async def stop_live_capture(self) -> dict[str, Any]:
         await asyncio.to_thread(self._close_live_controller_sync, "user")
@@ -703,16 +658,12 @@ class Plugin:
                 self._calibrations = readings
             return _ok({"calibrations": readings})
 
-        try:
-            return await asyncio.to_thread(_work)
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except Exception as err:
-            decky.logger.exception("read_calibrations failed")
-            return _err(str(err))
+        return await self._run("read_calibrations", _work)
 
     async def calibration_read(self, target_key: str) -> dict[str, Any]:
-        def _work() -> tuple[str, dict[str, Any]]:
+        emitted: list[tuple[str, dict[str, Any]]] = []
+
+        def _work() -> dict[str, Any]:
             target = CalibrationTarget.from_key(target_key)
             with self._usb_lock:
                 ctrl, is_temp = self._open_temp_or_live()
@@ -723,17 +674,14 @@ class Plugin:
                         ctrl.close()
             with self._state_lock:
                 self._calibrations[target.key] = reading
-            return target.key, reading
-
-        try:
-            key, reading = await asyncio.to_thread(_work)
-            await decky.emit("elite_calibration_updated", {"target": key, "reading": reading})
+            emitted.append((target.key, reading))
             return _ok({"reading": reading})
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except Exception as err:
-            decky.logger.exception("calibration_read failed")
-            return _err(str(err))
+
+        res = await self._run("calibration_read", _work)
+        if emitted:
+            key, reading = emitted[0]
+            await decky.emit("elite_calibration_updated", {"target": key, "reading": reading})
+        return res
 
     async def calibration_start(self, target_key: str) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
@@ -761,21 +709,12 @@ class Plugin:
                 self._live_last_ping = time.monotonic()
             return _ok({"target": target.key})
 
-        try:
-            return await asyncio.to_thread(_work)
-        except ControllerError as err:
-            return _err(err.message, err.code)
-        except Exception as err:
-            decky.logger.exception("calibration_start failed")
-            return _err(str(err))
+        return await self._run("calibration_start", _work)
 
     async def calibration_pulse(self, strength: int = 10, duration_ms: int = 300) -> dict[str, Any]:
         return await self.test_rumble(strength, strength, strength, strength, duration_ms)
 
     # --- Profile Library ---
-
-    async def library_list(self) -> dict[str, Any]:
-        return _ok({"library": self._get_library().to_dict()})
 
     async def library_create(self, name: str = "New Profile") -> dict[str, Any]:
         lib = self._get_library()
@@ -799,13 +738,6 @@ class Plugin:
         if cloned is None:
             return _err("Profile not found.", "notFound")
         return _ok({"profile": cloned.to_dict(), "library": lib.to_dict()})
-
-    async def library_rename(self, profile_id: str, new_name: str) -> dict[str, Any]:
-        lib = self._get_library()
-        renamed = lib.rename(profile_id, new_name)
-        if renamed is None:
-            return _err("Profile not found.", "notFound")
-        return _ok({"profile": renamed.to_dict(), "library": lib.to_dict()})
 
     async def library_delete(self, profile_id: str) -> dict[str, Any]:
         lib = self._get_library()
@@ -846,12 +778,9 @@ class Plugin:
         files: list[dict[str, str]] = []
         if os.path.isdir(export_dir):
             patterns = ("*.elitesetup", "*.eliteprofile", "*.xbe2profile", "*.json")
-            seen: set[str] = set()
             for pat in patterns:
                 for path in sorted(glob.glob(os.path.join(export_dir, pat))):
-                    if path not in seen:
-                        seen.add(path)
-                        files.append({"name": os.path.basename(path), "path": path})
+                    files.append({"name": os.path.basename(path), "path": path})
         return _ok({"exportDir": export_dir, "startDir": self._picker_start_dir(), "files": files})
 
     async def library_import_file(self, file_path: str) -> dict[str, Any]:
