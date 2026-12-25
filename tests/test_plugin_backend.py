@@ -361,6 +361,40 @@ class PluginBackendTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_reset_all_slots_updates_slots_serial(self) -> None:
+        import main
+
+        class FakeSession:
+            def probe_active_slot(self) -> int:
+                return 0
+
+            def write_slot(self, slot: int, pages: object) -> None:
+                pass
+
+        class FakeUSBController:
+            def __init__(self, expected_serial: object = None, **kwargs: object) -> None:
+                self.expected_serial = expected_serial
+                self.serial_number = "SERIAL-B"
+                self.device_info = None
+                self.is_open = False
+                self.session = FakeSession()
+
+            def open(self) -> None:
+                self.is_open = True
+
+            def close(self) -> None:
+                self.is_open = False
+
+        async def run() -> None:
+            self.assertIsNone(self.plugin._slots_serial)
+            with mock.patch.object(main, "LinuxEliteUSBController", FakeUSBController):
+                res = await self.plugin.reset_all_slots(True)
+            self.assertTrue(res["ok"])
+            self.assertEqual(self.plugin._slots_serial, "SERIAL-B")
+            self.assertEqual(res.get("slotsSerial"), "SERIAL-B")
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main()

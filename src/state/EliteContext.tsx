@@ -354,6 +354,7 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setState((prev) => ({
             ...prev,
             slots: res.slots!,
+            slotsSerial: res.slotsSerial !== undefined ? res.slotsSerial : prev.slotsSerial,
             blankSlots: res.blankSlots ?? [],
             library: res.library ?? prev.library,
           }));

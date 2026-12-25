@@ -28,7 +28,12 @@ export const api = {
   >("reset_slot"),
   resetAllSlots: callable<
     [boolean],
-    RpcBase & { slots?: Record<string, EliteProfile>; blankSlots?: number[]; library?: ProfileLibraryState }
+    RpcBase & {
+      slots?: Record<string, EliteProfile>;
+      slotsSerial?: string | null;
+      blankSlots?: number[];
+      library?: ProfileLibraryState;
+    }
   >("reset_all_slots"),
   writeControllerName: callable<[string], RpcBase & { controllerName?: string }>("write_controller_name"),
   testRumble: callable<[number, number, number, number, number], RpcBase>("test_rumble"),

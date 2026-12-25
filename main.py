@@ -500,6 +500,7 @@ class Plugin:
                         pages = ProfileCodec.encode(profile)
                         ctrl.session.write_slot(slot_num, pages)
                         updated[slot_num] = ProfileCodec.decode(pages, name=f"Profile {slot_num}")
+                    serial = ctrl.serial_number
                 finally:
                     if is_temp:
                         ctrl.close()
@@ -510,10 +511,13 @@ class Plugin:
             with self._state_lock:
                 self._slots.update(updated)
                 self._blank_slots.clear()
+                if serial:
+                    self._slots_serial = serial
             self._presence = scan_devices()
             return _ok(
                 {
                     "slots": {str(k): v.to_dict() for k, v in self._slots.items()},
+                    "slotsSerial": self._slots_serial,
                     "blankSlots": [],
                     "library": lib.to_dict(),
                 }
