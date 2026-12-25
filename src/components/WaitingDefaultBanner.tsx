@@ -1,9 +1,10 @@
 import React from "react";
 import { DialogButton, Focusable } from "@decky/ui";
+import { api } from "../api";
 import { useElite } from "../state/EliteContext";
 
 export const WaitingDefaultBanner: React.FC = () => {
-  const { state, busy, error, clearError, cancelWaitDefault } = useElite();
+  const { state, busy, error, clearError } = useElite();
 
   return (
     <>
@@ -26,7 +27,7 @@ export const WaitingDefaultBanner: React.FC = () => {
             Press the physical Profile button on the controller — saving will continue automatically.
           </div>
           <Focusable>
-            <DialogButton onClick={cancelWaitDefault} style={{ width: "auto", padding: "6px 14px" }}>
+            <DialogButton onClick={() => api.cancelWaitDefault()} style={{ width: "auto", padding: "6px 14px" }}>
               Cancel Save
             </DialogButton>
           </Focusable>

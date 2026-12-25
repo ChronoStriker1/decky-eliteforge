@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
-import { api } from "../api";
+import { api, RpcBase } from "../api";
 import {
   CalibrationReading,
   cloneProfile,
   EliteProfile,
   InputState,
   PluginStateSnapshot,
+  ProfileLibraryState,
   USBDevicePresence,
   WaitingDefaultState,
 } from "../types";
@@ -46,7 +47,6 @@ const INITIAL_STATE: PluginStateSnapshot = {
   battery: null,
   controllerName: "",
   activeSlot: null,
-  slotsSerial: null,
   slots: {},
   blankSlots: [],
   calibrations: {},
@@ -64,10 +64,8 @@ interface EliteContextValue {
   dirtySlots: Record<number, boolean>;
   updateSlotDraft: (slot: number, profile: EliteProfile) => void;
   revertSlotDraft: (slot: number) => void;
-  refreshState: () => Promise<void>;
   readController: () => Promise<boolean>;
-  saveSlot: (slot: number, profile?: EliteProfile, libraryId?: string | null) => Promise<boolean>;
-  cancelWaitDefault: () => Promise<void>;
+  saveSlot: (slot: number, profile: EliteProfile, libraryId: string | null) => Promise<boolean>;
   resetSlot: (slot: number, recommendedDeadZone?: boolean) => Promise<boolean>;
   resetAllSlots: (recommendedDeadZone?: boolean) => Promise<boolean>;
   writeName: (name: string) => Promise<boolean>;
@@ -79,7 +77,6 @@ interface EliteContextValue {
   createLibraryProfile: (name: string) => Promise<EliteProfile | null>;
   saveLibraryProfile: (profile: EliteProfile) => Promise<EliteProfile | null>;
   duplicateLibraryProfile: (id: string, newName?: string) => Promise<EliteProfile | null>;
-  renameLibraryProfile: (id: string, newName: string) => Promise<EliteProfile | null>;
   deleteLibraryProfile: (id: string) => Promise<boolean>;
   exportProfileFile: (profile: EliteProfile) => Promise<string | null>;
   importProfileFile: (path: string) => Promise<EliteProfile | null>;
@@ -175,7 +172,6 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         battery: res.battery !== undefined ? res.battery : prev.battery,
         controllerName: res.controllerName ?? prev.controllerName,
         activeSlot: res.activeSlot !== undefined ? res.activeSlot : prev.activeSlot,
-        slotsSerial: res.slotsSerial !== undefined ? res.slotsSerial : prev.slotsSerial,
         slots: res.slots ?? prev.slots,
         blankSlots: res.blankSlots ?? prev.blankSlots,
         calibrations: res.calibrations ?? prev.calibrations,
@@ -265,7 +261,6 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         battery: res.battery ?? prev.battery,
         controllerName: res.controllerName ?? prev.controllerName,
         activeSlot: res.activeSlot !== undefined ? res.activeSlot : prev.activeSlot,
-        slotsSerial: res.slotsSerial ?? prev.slotsSerial,
         slots: res.slots ?? prev.slots,
         blankSlots: res.blankSlots ?? prev.blankSlots,
       }));
@@ -280,43 +275,46 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [syncDraftsFromSlots, toast]);
 
+  const applySavedSlot = useCallback(
+    (
+      slot: number,
+      res: { profile?: EliteProfile; blankSlots?: number[]; library?: ProfileLibraryState }
+    ) => {
+      if (!res.profile) return;
+      setSharedSlots((prev) => ({ ...prev, [String(slot)]: res.profile! }));
+      setState((prev) => ({
+        ...prev,
+        slots: { ...prev.slots, [String(slot)]: res.profile! },
+        blankSlots: res.blankSlots ?? prev.blankSlots,
+        library: res.library ?? prev.library,
+      }));
+      setSharedDrafts(
+        (prev) => ({ ...prev, [slot]: cloneProfile(res.profile!) }),
+        (prev) => ({ ...prev, [slot]: false })
+      );
+    },
+    []
+  );
+
   const saveSlot = useCallback(
-    async (slot: number, profileOverride?: EliteProfile, libraryId: string | null = null) => {
-      const targetProfile = profileOverride ?? drafts[slot];
-      if (!targetProfile) return false;
+    async (slot: number, profile: EliteProfile, libraryId: string | null) => {
       setError(null);
       setBusy(`Saving Profile ${slot} to controller…`);
       try {
-        const res = await api.writeSlot(slot, targetProfile, libraryId);
+        const res = await api.writeSlot(slot, profile, libraryId);
         if (!res.ok) {
           setError(res.error ?? `Failed to save Profile ${slot}.`);
           return false;
         }
-        if (res.profile) {
-          setSharedSlots((prev) => ({ ...prev, [String(slot)]: res.profile! }));
-          setState((prev) => ({
-            ...prev,
-            slots: { ...prev.slots, [String(slot)]: res.profile! },
-            blankSlots: res.blankSlots ?? prev.blankSlots,
-            library: res.library ?? prev.library,
-          }));
-          setSharedDrafts(
-            (prev) => ({ ...prev, [slot]: cloneProfile(res.profile!) }),
-            (prev) => ({ ...prev, [slot]: false })
-          );
-        }
+        applySavedSlot(slot, res);
         toast("EliteForge", `Saved & verified Profile ${slot} on controller`);
         return true;
       } finally {
         setBusy(null);
       }
     },
-    [drafts, toast]
+    [applySavedSlot, toast]
   );
-
-  const cancelWaitDefault = useCallback(async () => {
-    await api.cancelWaitDefault();
-  }, []);
 
   const resetSlot = useCallback(
     async (slot: number, recommendedDeadZone = true) => {
@@ -328,26 +326,14 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setError(res.error ?? `Failed to reset Profile ${slot}.`);
           return false;
         }
-        if (res.profile) {
-          setSharedSlots((prev) => ({ ...prev, [String(slot)]: res.profile! }));
-          setState((prev) => ({
-            ...prev,
-            slots: { ...prev.slots, [String(slot)]: res.profile! },
-            blankSlots: res.blankSlots ?? prev.blankSlots,
-            library: res.library ?? prev.library,
-          }));
-          setSharedDrafts(
-            (prev) => ({ ...prev, [slot]: cloneProfile(res.profile!) }),
-            (prev) => ({ ...prev, [slot]: false })
-          );
-        }
+        applySavedSlot(slot, res);
         toast("EliteForge", `Reset Profile ${slot} to defaults`);
         return true;
       } finally {
         setBusy(null);
       }
     },
-    [toast]
+    [applySavedSlot, toast]
   );
 
   const resetAllSlots = useCallback(
@@ -365,7 +351,6 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setState((prev) => ({
             ...prev,
             slots: res.slots!,
-            slotsSerial: res.slotsSerial !== undefined ? res.slotsSerial : prev.slotsSerial,
             blankSlots: res.blankSlots ?? [],
             library: res.library ?? prev.library,
           }));
@@ -453,48 +438,52 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  const createLibraryProfile = useCallback(async (name: string) => {
-    const res = await api.libraryCreate(name);
-    if (!res.ok || !res.profile) {
-      setError(res.error ?? "Failed to create profile.");
-      return null;
-    }
-    if (res.library) setState((prev) => ({ ...prev, library: res.library! }));
-    toast("EliteForge", `Created "${res.profile.name}"`);
-    return res.profile;
-  }, [toast]);
+  const applyLibraryResult = useCallback(
+    (
+      res: RpcBase & { profile?: EliteProfile; library?: ProfileLibraryState },
+      failureText: string,
+      toastText: (profile: EliteProfile) => string
+    ) => {
+      if (!res.ok || !res.profile) {
+        setError(res.error ?? failureText);
+        return null;
+      }
+      if (res.library) setState((prev) => ({ ...prev, library: res.library! }));
+      toast("EliteForge", toastText(res.profile));
+      return res.profile;
+    },
+    [toast]
+  );
 
-  const saveLibraryProfile = useCallback(async (profile: EliteProfile) => {
-    const res = await api.librarySave(profile);
-    if (!res.ok || !res.profile) {
-      setError(res.error ?? "Failed to save library profile.");
-      return null;
-    }
-    if (res.library) setState((prev) => ({ ...prev, library: res.library! }));
-    toast("EliteForge", `Saved "${res.profile.name}" to library`);
-    return res.profile;
-  }, [toast]);
+  const createLibraryProfile = useCallback(
+    async (name: string) =>
+      applyLibraryResult(
+        await api.libraryCreate(name),
+        "Failed to create profile.",
+        (p) => `Created "${p.name}"`
+      ),
+    [applyLibraryResult]
+  );
 
-  const duplicateLibraryProfile = useCallback(async (id: string, newName?: string) => {
-    const res = await api.libraryDuplicate(id, newName ?? null);
-    if (!res.ok || !res.profile) {
-      setError(res.error ?? "Failed to duplicate profile.");
-      return null;
-    }
-    if (res.library) setState((prev) => ({ ...prev, library: res.library! }));
-    toast("EliteForge", `Duplicated as "${res.profile.name}"`);
-    return res.profile;
-  }, [toast]);
+  const saveLibraryProfile = useCallback(
+    async (profile: EliteProfile) =>
+      applyLibraryResult(
+        await api.librarySave(profile),
+        "Failed to save library profile.",
+        (p) => `Saved "${p.name}" to library`
+      ),
+    [applyLibraryResult]
+  );
 
-  const renameLibraryProfile = useCallback(async (id: string, newName: string) => {
-    const res = await api.libraryRename(id, newName);
-    if (!res.ok || !res.profile) {
-      setError(res.error ?? "Failed to rename profile.");
-      return null;
-    }
-    if (res.library) setState((prev) => ({ ...prev, library: res.library! }));
-    return res.profile;
-  }, []);
+  const duplicateLibraryProfile = useCallback(
+    async (id: string, newName?: string) =>
+      applyLibraryResult(
+        await api.libraryDuplicate(id, newName ?? null),
+        "Failed to duplicate profile.",
+        (p) => `Duplicated as "${p.name}"`
+      ),
+    [applyLibraryResult]
+  );
 
   const deleteLibraryProfile = useCallback(async (id: string) => {
     const res = await api.libraryDelete(id);
@@ -517,16 +506,15 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return res.path;
   }, [toast]);
 
-  const importProfileFile = useCallback(async (path: string) => {
-    const res = await api.libraryImportFile(path);
-    if (!res.ok || !res.profile) {
-      setError(res.error ?? "Failed to import profile.");
-      return null;
-    }
-    if (res.library) setState((prev) => ({ ...prev, library: res.library! }));
-    toast("EliteForge", `Imported "${res.profile.name}"`);
-    return res.profile;
-  }, [toast]);
+  const importProfileFile = useCallback(
+    async (path: string) =>
+      applyLibraryResult(
+        await api.libraryImportFile(path),
+        "Failed to import profile.",
+        (p) => `Imported "${p.name}"`
+      ),
+    [applyLibraryResult]
+  );
 
   return (
     <EliteContext.Provider
@@ -539,10 +527,8 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         dirtySlots,
         updateSlotDraft,
         revertSlotDraft,
-        refreshState,
         readController,
         saveSlot,
-        cancelWaitDefault,
         resetSlot,
         resetAllSlots,
         writeName,
@@ -554,7 +540,6 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createLibraryProfile,
         saveLibraryProfile,
         duplicateLibraryProfile,
-        renameLibraryProfile,
         deleteLibraryProfile,
         exportProfileFile,
         importProfileFile,

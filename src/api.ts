@@ -30,7 +30,6 @@ export const api = {
     [boolean],
     RpcBase & {
       slots?: Record<string, EliteProfile>;
-      slotsSerial?: string | null;
       blankSlots?: number[];
       library?: ProfileLibraryState;
     }
@@ -52,14 +51,10 @@ export const api = {
   calibrationStart: callable<[string], RpcBase & { target?: string }>("calibration_start"),
   calibrationPulse: callable<[number, number], RpcBase>("calibration_pulse"),
 
-  libraryList: callable<[], RpcBase & { library?: ProfileLibraryState }>("library_list"),
   libraryCreate: callable<[string], RpcBase & { profile?: EliteProfile; library?: ProfileLibraryState }>("library_create"),
   librarySave: callable<[EliteProfile], RpcBase & { profile?: EliteProfile; library?: ProfileLibraryState }>("library_save"),
   libraryDuplicate: callable<[string, string | null], RpcBase & { profile?: EliteProfile; library?: ProfileLibraryState }>(
     "library_duplicate"
-  ),
-  libraryRename: callable<[string, string], RpcBase & { profile?: EliteProfile; library?: ProfileLibraryState }>(
-    "library_rename"
   ),
   libraryDelete: callable<[string], RpcBase & { library?: ProfileLibraryState }>("library_delete"),
   libraryExportFile: callable<[EliteProfile], RpcBase & { path?: string }>("library_export_file"),

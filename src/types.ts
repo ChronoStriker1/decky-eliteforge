@@ -48,9 +48,6 @@ export interface StickCurve {
 export interface StickSettings {
   curve: StickCurve;
   invertY: boolean;
-  deadZone?: number;
-  deadZonePercent?: number;
-  preset?: CurvePresetKey | null;
 }
 
 export interface TriggerSettings {
@@ -90,8 +87,6 @@ export interface EliteProfile {
   vibration: VibrationSettings;
   light: LightSettings;
   basePages: SlotPages;
-  hasDefaultSettings?: boolean;
-  shiftControl?: RemappableControlKey | null;
 }
 
 export interface USBDevicePresence {
@@ -144,14 +139,11 @@ export interface ProfileLibraryState {
 export interface WaitingDefaultState {
   waiting: boolean;
   activeSlot?: number | null;
-  targetSlot?: number;
 }
 
 export interface CalibrationReading {
   target: "leftStick" | "rightStick" | "leftTrigger" | "rightTrigger";
-  shortLabel: string;
   state: "idle" | "collecting" | "finished";
-  collectingMask: number;
   isCollecting: boolean;
   values: number[];
 }
@@ -162,8 +154,6 @@ export interface StickCheckData {
   restSamples: number;
   restCentre: { x: number; y: number } | null;
   coverage: number;
-  averageReach: number | null;
-  minimumReach: number | null;
   shortDirections: string[];
   suggestedDeadZone: number | null;
 }
@@ -189,7 +179,6 @@ export interface PluginStateSnapshot {
   battery: BatteryStatus | null;
   controllerName: string;
   activeSlot: number | null;
-  slotsSerial: string | null;
   slots: Record<string, EliteProfile>;
   blankSlots: number[];
   calibrations: Record<string, CalibrationReading>;
@@ -318,7 +307,6 @@ export function setProfileAssignment(
     }
     next.buttons[control] = { kind: "shift" };
     next.shiftButtons[control] = { kind: "shift" };
-    next.shiftControl = control;
     return next;
   }
 
@@ -334,7 +322,6 @@ export function setProfileAssignment(
   if (wasShift) {
     delete otherLayer[control];
   }
-  next.shiftControl = getShiftControl(next);
   return next;
 }
 
@@ -383,13 +370,9 @@ export function setStickDeadZone(stick: StickSettings, zone: number): StickSetti
   const preset = getStickPreset(stick);
   const baseCurve: StickCurve = preset ? { points: CURVE_PRESETS[preset].points } : stick.curve;
   const nextCurve = curveWithDeadZone(baseCurve, zone);
-  const nextZone = nextCurve.points[0].y === 0 ? nextCurve.points[0].x : 0;
   return {
     ...stick,
     curve: nextCurve,
-    deadZone: nextZone,
-    deadZonePercent: Math.floor((nextZone / 255) * 100 + 0.5),
-    preset: preset,
   };
 }
 
@@ -399,28 +382,7 @@ export function applyStickPreset(stick: StickSettings, preset: CurvePresetKey): 
   return {
     ...stick,
     curve: nextCurve,
-    deadZone: zone,
-    deadZonePercent: Math.floor((zone / 255) * 100 + 0.5),
-    preset,
   };
-}
-
-export function evaluateStickCurve(curve: StickCurve, input: number): number {
-  const knots: [number, number][] = [
-    [0, 0],
-    ...curve.points.map((p): [number, number] => [p.x / 255, p.y / 255]),
-    [1, 1],
-  ];
-  const x = Math.max(0, Math.min(1, input));
-  for (let i = 1; i < knots.length; i++) {
-    if (x <= knots[i][0]) {
-      const [x0, y0] = knots[i - 1];
-      const [x1, y1] = knots[i];
-      if (x1 - x0 < 0.0001) return y1;
-      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
-    }
-  }
-  return 1;
 }
 
 export function rangeForPercent(percent: number): number {
