@@ -4,6 +4,7 @@ import { ButtonItem, DialogButton, Focusable, PanelSection, PanelSectionRow } fr
 import { api } from "../api";
 import { useElite } from "../state/EliteContext";
 import { cloneProfile, EliteProfile, rgbToCss, summarizePaddles } from "../types";
+import { ColorDot } from "./ColorDot";
 import { ProfileEditor } from "./ProfileEditor";
 import { WaitingDefaultBanner } from "./WaitingDefaultBanner";
 
@@ -144,15 +145,7 @@ export const LibraryPage: React.FC = () => {
                 layout="below"
                 label={
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                    <span
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: "50%",
-                        background: rgbToCss(p.light.color, p.light.brightness),
-                        display: "inline-block",
-                      }}
-                    />
+                    <ColorDot size={10} color={rgbToCss(p.light.color, p.light.brightness)} />
                     {p.name}
                   </span>
                 }

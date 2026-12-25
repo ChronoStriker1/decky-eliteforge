@@ -6,11 +6,11 @@ import { cloneProfile, setStickDeadZone, StickCheckData, StickCheckState } from 
 import { ControllerSvg } from "./ControllerSvg";
 import { WaitingDefaultBanner } from "./WaitingDefaultBanner";
 
-const StickRadarSvg: React.FC<{ label: string; data: StickCheckData; size?: number }> = ({
+const StickRadarSvg: React.FC<{ label: string; data: StickCheckData }> = ({
   label,
   data,
-  size = 144,
 }) => {
+  const size = 144;
   const cx = size / 2;
   const cy = size / 2;
   const r = size / 2 - 14;
@@ -88,30 +88,7 @@ export const LiveTestAndTools: React.FC = () => {
     };
   }, []);
 
-  // Poll stick check state while a check phase is running
-  useEffect(() => {
-    if (!state.capturing || !checkState || checkState.phase === "idle") return;
-    const timer = window.setInterval(async () => {
-      const res = await api.stickCheckGet();
-      if (res.ok && res.leftStick && res.rightStick && res.leftTrigger && res.rightTrigger && res.phase) {
-        setCheckState({
-          phase: res.phase,
-          leftStick: res.leftStick,
-          rightStick: res.rightStick,
-          leftTrigger: res.leftTrigger,
-          rightTrigger: res.rightTrigger,
-        });
-      }
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, [state.capturing, checkState?.phase]);
-
-  const setPhase = async (phase: "idle" | "rest" | "motion") => {
-    if (phase !== "idle" && !state.capturing) {
-      const ok = await startLiveCapture();
-      if (!ok) return;
-    }
-    const res = await api.stickCheckSetPhase(phase);
+  const applyCheck = (res: { ok: boolean } & Partial<StickCheckState>) => {
     if (res.ok && res.leftStick && res.rightStick && res.leftTrigger && res.rightTrigger && res.phase) {
       setCheckState({
         phase: res.phase,
@@ -123,17 +100,25 @@ export const LiveTestAndTools: React.FC = () => {
     }
   };
 
-  const resetCheck = async () => {
-    const res = await api.stickCheckReset();
-    if (res.ok && res.leftStick && res.rightStick && res.leftTrigger && res.rightTrigger && res.phase) {
-      setCheckState({
-        phase: res.phase,
-        leftStick: res.leftStick,
-        rightStick: res.rightStick,
-        leftTrigger: res.leftTrigger,
-        rightTrigger: res.rightTrigger,
-      });
+  // Poll stick check state while a check phase is running
+  useEffect(() => {
+    if (!state.capturing || !checkState || checkState.phase === "idle") return;
+    const timer = window.setInterval(async () => {
+      applyCheck(await api.stickCheckGet());
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [state.capturing, checkState?.phase]);
+
+  const setPhase = async (phase: "idle" | "rest" | "motion") => {
+    if (phase !== "idle" && !state.capturing) {
+      const ok = await startLiveCapture();
+      if (!ok) return;
     }
+    applyCheck(await api.stickCheckSetPhase(phase));
+  };
+
+  const resetCheck = async () => {
+    applyCheck(await api.stickCheckReset());
   };
 
   const applySuggestedDeadZonesToSlot = (slot: number) => {

@@ -7,11 +7,11 @@ import { WaitingDefaultBanner } from "./WaitingDefaultBanner";
 
 type CalTarget = "leftStick" | "rightStick" | "leftTrigger" | "rightTrigger";
 
-const TARGETS: { key: CalTarget; label: string; isTrigger: boolean }[] = [
-  { key: "leftStick", label: "Left Stick (LS)", isTrigger: false },
-  { key: "rightStick", label: "Right Stick (RS)", isTrigger: false },
-  { key: "leftTrigger", label: "Left Trigger (LT)", isTrigger: true },
-  { key: "rightTrigger", label: "Right Trigger (RT)", isTrigger: true },
+const TARGETS: { key: CalTarget; label: string }[] = [
+  { key: "leftStick", label: "Left Stick (LS)" },
+  { key: "rightStick", label: "Right Stick (RS)" },
+  { key: "leftTrigger", label: "Left Trigger (LT)" },
+  { key: "rightTrigger", label: "Right Trigger (RT)" },
 ];
 
 type WizardStage =
@@ -57,7 +57,6 @@ export const CalibrationAndController: React.FC = () => {
   const { state, busy, readController, writeName, resetAllSlots, readCalibrations, stopLiveCapture } = useElite();
   const [nameDraft, setNameDraft] = useState(state.controllerName);
 
-  // Calibration wizard state
   const [calTarget, setCalTarget] = useState<CalTarget | null>(null);
   const [stage, setStage] = useState<WizardStage>({ kind: "idle" });
   const [before, setBefore] = useState<CalibrationReading | null>(null);

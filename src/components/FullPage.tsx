@@ -1,9 +1,10 @@
 import React from "react";
 import { ButtonItem, PanelSection, PanelSectionRow, SidebarNavigation } from "@decky/ui";
-import { FaGamepad, FaFolderOpen, FaWrench, FaSlidersH } from "react-icons/fa";
+import { FaGamepad, FaFolderOpen, FaWrench } from "react-icons/fa";
 import { useElite } from "../state/EliteContext";
 import { rgbToCss } from "../types";
 import { CalibrationAndController } from "./CalibrationAndController";
+import { ColorDot } from "./ColorDot";
 import { LibraryPage } from "./LibraryPage";
 import { LiveTestAndTools } from "./LiveTestAndTools";
 import { ProfileEditor } from "./ProfileEditor";
@@ -60,18 +61,7 @@ export const FullPage: React.FC = () => {
   const slotIcon = (slot: number) => {
     const prof = drafts[slot] ?? state.slots[String(slot)];
     const color = prof ? rgbToCss(prof.light.color, prof.light.brightness) : "#8a94a6";
-    return (
-      <span
-        style={{
-          width: 12,
-          height: 12,
-          borderRadius: "50%",
-          background: color,
-          display: "inline-block",
-          boxShadow: prof ? `0 0 6px ${color}` : undefined,
-        }}
-      />
-    );
+    return <ColorDot size={12} color={color} glow={prof ? 6 : undefined} />;
   };
 
   return (
@@ -79,27 +69,13 @@ export const FullPage: React.FC = () => {
       title="EliteForge"
       showTitle
       pages={[
-        {
-          title: `Profile 1${dirtySlots[1] ? " *" : ""}`,
-          content: <SlotPage slot={1} />,
-          route: "/eliteforge/slot-1",
-          icon: slotIcon(1),
+        ...[1, 2, 3].map((slot) => ({
+          title: `Profile ${slot}${dirtySlots[slot] ? " *" : ""}`,
+          content: <SlotPage slot={slot} />,
+          route: `/eliteforge/slot-${slot}`,
+          icon: slotIcon(slot),
           hideTitle: true,
-        },
-        {
-          title: `Profile 2${dirtySlots[2] ? " *" : ""}`,
-          content: <SlotPage slot={2} />,
-          route: "/eliteforge/slot-2",
-          icon: slotIcon(2),
-          hideTitle: true,
-        },
-        {
-          title: `Profile 3${dirtySlots[3] ? " *" : ""}`,
-          content: <SlotPage slot={3} />,
-          route: "/eliteforge/slot-3",
-          icon: slotIcon(3),
-          hideTitle: true,
-        },
+        })),
         "separator",
         {
           title: `Library (${state.library.profiles.length})`,
@@ -126,5 +102,3 @@ export const FullPage: React.FC = () => {
     />
   );
 };
-
-export const FullPageIcon = FaSlidersH;

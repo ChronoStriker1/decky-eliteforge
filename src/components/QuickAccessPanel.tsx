@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   ButtonItem,
   DropdownItem,
-  DropdownOption,
   Navigation,
   PanelSection,
   PanelSectionRow,
@@ -10,40 +9,18 @@ import {
 import { useElite } from "../state/EliteContext";
 import {
   ALL_CONTROLS,
-  Assignment,
-  GAMEPAD_BUTTONS,
-  GamepadButtonKey,
   getAssignment,
-  RemappableControlKey,
   rgbToCss,
   setProfileAssignment,
   summarizePaddles,
 } from "../types";
+import { ColorDot } from "./ColorDot";
+import {
+  buildOptionsForControl,
+  decodeAssignmentOption,
+  encodeAssignmentOption,
+} from "./ProfileEditor";
 import { WaitingDefaultBanner } from "./WaitingDefaultBanner";
-
-const PADDLE_KEYS: RemappableControlKey[] = [
-  "paddleUpperRight",
-  "paddleLowerRight",
-  "paddleUpperLeft",
-  "paddleLowerLeft",
-];
-
-function encodeOpt(a: Assignment): string {
-  if (a.kind === "button" && a.button) return `btn:${a.button}`;
-  return a.kind;
-}
-
-function decodeOpt(val: string): Assignment {
-  if (val === "standard") return { kind: "standard" };
-  if (val === "disabled") return { kind: "disabled" };
-  if (val === "shift") return { kind: "shift" };
-  if (val.startsWith("btn:")) {
-    const key = val.slice(4) as GamepadButtonKey;
-    const found = GAMEPAD_BUTTONS.find((b) => b.key === key);
-    return { kind: "button", button: key, code: found?.code };
-  }
-  return { kind: "standard" };
-}
 
 export const QuickAccessPanel: React.FC = () => {
   const { state, busy, drafts, dirtySlots, updateSlotDraft, readController, saveSlot } = useElite();
@@ -65,18 +42,15 @@ export const QuickAccessPanel: React.FC = () => {
         <PanelSectionRow>
           <div style={{ fontSize: 12, lineHeight: 1.5 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
-              <span
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: "50%",
-                  background: state.presence.usbConnected
+              <ColorDot
+                size={9}
+                color={
+                  state.presence.usbConnected
                     ? "#2ee652"
                     : state.presence.bluetoothConnected
                     ? "#ffa834"
-                    : "#ff5c5c",
-                  display: "inline-block",
-                }}
+                    : "#ff5c5c"
+                }
               />
               {state.presence.usbConnected
                 ? state.controllerName || "Xbox Elite Series 2 (USB)"
@@ -136,25 +110,18 @@ export const QuickAccessPanel: React.FC = () => {
           </PanelSectionRow>
 
           {activeDraft &&
-            PADDLE_KEYS.map((key) => {
-              const meta = ALL_CONTROLS.find((c) => c.key === key)!;
-              const current = getAssignment(activeDraft, key, false);
-              const options: DropdownOption[] = [
-                { data: "standard", label: `Default (${meta.defaultOutputLabel})` },
-                { data: "disabled", label: "Unmapped (Off)" },
-                { data: "shift", label: "Shift Modifier" },
-                ...GAMEPAD_BUTTONS.map((b) => ({ data: `btn:${b.key}`, label: b.label })),
-              ];
+            ALL_CONTROLS.filter((c) => c.group === "paddles").map((meta) => {
+              const current = getAssignment(activeDraft, meta.key, false);
               return (
-                <PanelSectionRow key={`${selectedSlot}-${key}`}>
+                <PanelSectionRow key={`${selectedSlot}-${meta.key}`}>
                   <DropdownItem
-                    label={`${meta.shortLabel} (${meta.label.split("(")[1]?.replace(")", "") ?? ""})`}
-                    rgOptions={options}
-                    selectedOption={encodeOpt(current)}
+                    label={meta.label}
+                    rgOptions={buildOptionsForControl(meta)}
+                    selectedOption={encodeAssignmentOption(current)}
                     onChange={(opt) => {
                       updateSlotDraft(
                         selectedSlot,
-                        setProfileAssignment(activeDraft, key, decodeOpt(String(opt.data)), false)
+                        setProfileAssignment(activeDraft, meta.key, decodeAssignmentOption(String(opt.data)), false)
                       );
                     }}
                   />
@@ -184,15 +151,7 @@ export const QuickAccessPanel: React.FC = () => {
                 layout="below"
                 label={
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <span
-                      style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: "50%",
-                        background: rgbToCss(prof.light.color, prof.light.brightness),
-                        display: "inline-block",
-                      }}
-                    />
+                    <ColorDot size={8} color={rgbToCss(prof.light.color, prof.light.brightness)} />
                     {prof.name}
                   </span>
                 }

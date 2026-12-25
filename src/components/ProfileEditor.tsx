@@ -40,6 +40,7 @@ import {
   StickSettings,
   TRIGGER_KEYBOARD_KEYS,
 } from "../types";
+import { ColorDot } from "./ColorDot";
 import { ControllerSvg } from "./ControllerSvg";
 import { CurveGraphSvg } from "./CurveGraphSvg";
 import { WaitingDefaultBanner } from "./WaitingDefaultBanner";
@@ -60,13 +61,13 @@ interface ProfileEditorProps {
   onDuplicateLibrary?: () => Promise<void>;
 }
 
-function encodeAssignmentOption(a: Assignment): string {
+export function encodeAssignmentOption(a: Assignment): string {
   if (a.kind === "button" && a.button) return `btn:${a.button}`;
   if (a.kind === "key" && a.usage !== undefined) return `key:${a.usage}`;
   return a.kind;
 }
 
-function decodeAssignmentOption(val: string): Assignment {
+export function decodeAssignmentOption(val: string): Assignment {
   if (val === "standard") return { kind: "standard" };
   if (val === "disabled") return { kind: "disabled" };
   if (val === "shift") return { kind: "shift" };
@@ -81,7 +82,7 @@ function decodeAssignmentOption(val: string): Assignment {
   return { kind: "standard" };
 }
 
-function buildOptionsForControl(ctrl: ControlMeta): DropdownOption[] {
+export function buildOptionsForControl(ctrl: ControlMeta): DropdownOption[] {
   const opts: DropdownOption[] = [
     { data: "standard", label: `Default (${ctrl.defaultOutputLabel})` },
   ];
@@ -122,7 +123,6 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
     previewLight,
     saveLibraryProfile,
     exportProfileFile,
-    saveSlot,
   } = useElite();
 
   const [tab, setTab] = useState<EditorTab>("buttons");
@@ -258,34 +258,27 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
         {showAdvancedCurves &&
           stick.curve.points.map((pt, idx) => (
             <React.Fragment key={idx}>
-              <PanelSectionRow>
-                <SliderField
-                  label={`Point ${idx + 1} Input X (${pt.x})`}
-                  value={pt.x}
-                  min={0}
-                  max={255}
-                  step={1}
-                  onChange={(val) => {
-                    const pts = stick.curve.points.map((p) => ({ ...p })) as typeof stick.curve.points;
-                    pts[idx].x = Math.round(val);
-                    updateStick(side, { ...stick, curve: { points: pts } });
-                  }}
-                />
-              </PanelSectionRow>
-              <PanelSectionRow>
-                <SliderField
-                  label={`Point ${idx + 1} Output Y (${pt.y})`}
-                  value={pt.y}
-                  min={0}
-                  max={255}
-                  step={1}
-                  onChange={(val) => {
-                    const pts = stick.curve.points.map((p) => ({ ...p })) as typeof stick.curve.points;
-                    pts[idx].y = Math.round(val);
-                    updateStick(side, { ...stick, curve: { points: pts } });
-                  }}
-                />
-              </PanelSectionRow>
+              {(
+                [
+                  ["x", "Input X"],
+                  ["y", "Output Y"],
+                ] as const
+              ).map(([axis, axisLabel]) => (
+                <PanelSectionRow key={axis}>
+                  <SliderField
+                    label={`Point ${idx + 1} ${axisLabel} (${pt[axis]})`}
+                    value={pt[axis]}
+                    min={0}
+                    max={255}
+                    step={1}
+                    onChange={(val) => {
+                      const pts = stick.curve.points.map((p) => ({ ...p })) as typeof stick.curve.points;
+                      pts[idx][axis] = Math.round(val);
+                      updateStick(side, { ...stick, curve: { points: pts } });
+                    }}
+                  />
+                </PanelSectionRow>
+              ))}
             </React.Fragment>
           ))}
       </PanelSection>
@@ -321,15 +314,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div
-            style={{
-              width: 14,
-              height: 14,
-              borderRadius: "50%",
-              background: rgbToCss(profile.light.color, profile.light.brightness),
-              boxShadow: `0 0 8px ${rgbToCss(profile.light.color, profile.light.brightness)}`,
-            }}
-          />
+          <ColorDot size={14} color={rgbToCss(profile.light.color, profile.light.brightness)} glow={8} />
           <div>
             <div style={{ fontWeight: 700, fontSize: 16 }}>
               {mode === "slot" ? `Controller Slot ${slotNumber}` : profile.name}
@@ -447,38 +432,29 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
       {tab === "triggers" && (
         <>
           <PanelSection title="Trigger Activation Range">
-            <PanelSectionRow>
-              <SliderField
-                label={`Left Trigger Full Press at ${rangePercent(profile.leftTrigger.range)}%`}
-                description="Lower values reach 100% pull sooner. 0% makes the trigger instant on/off."
-                value={rangePercent(profile.leftTrigger.range)}
-                min={0}
-                max={100}
-                step={1}
-                showValue={false}
-                onChange={(pct) => {
-                  const next = cloneProfile(profile);
-                  next.leftTrigger = { range: rangeForPercent(pct), rangePercent: pct };
-                  onChange(next);
-                }}
-              />
-            </PanelSectionRow>
-            <PanelSectionRow>
-              <SliderField
-                label={`Right Trigger Full Press at ${rangePercent(profile.rightTrigger.range)}%`}
-                description="Lower values reach 100% pull sooner. 0% makes the trigger instant on/off."
-                value={rangePercent(profile.rightTrigger.range)}
-                min={0}
-                max={100}
-                step={1}
-                showValue={false}
-                onChange={(pct) => {
-                  const next = cloneProfile(profile);
-                  next.rightTrigger = { range: rangeForPercent(pct), rangePercent: pct };
-                  onChange(next);
-                }}
-              />
-            </PanelSectionRow>
+            {(
+              [
+                ["leftTrigger", "Left Trigger"],
+                ["rightTrigger", "Right Trigger"],
+              ] as const
+            ).map(([field, lbl]) => (
+              <PanelSectionRow key={field}>
+                <SliderField
+                  label={`${lbl} Full Press at ${rangePercent(profile[field].range)}%`}
+                  description="Lower values reach 100% pull sooner. 0% makes the trigger instant on/off."
+                  value={rangePercent(profile[field].range)}
+                  min={0}
+                  max={100}
+                  step={1}
+                  showValue={false}
+                  onChange={(pct) => {
+                    const next = cloneProfile(profile);
+                    next[field] = { range: rangeForPercent(pct), rangePercent: pct };
+                    onChange(next);
+                  }}
+                />
+              </PanelSectionRow>
+            ))}
           </PanelSection>
 
           <PanelSection title="Vibration Strength (0–100%)">
@@ -614,15 +590,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                         fontSize: 12,
                       }}
                     >
-                      <span
-                        style={{
-                          width: 12,
-                          height: 12,
-                          borderRadius: "50%",
-                          background: rgbToCss(sw.color, 100),
-                          display: "inline-block",
-                        }}
-                      />
+                      <ColorDot size={12} color={rgbToCss(sw.color, 100)} />
                       {sw.name}
                     </DialogButton>
                   ))}
@@ -646,8 +614,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                     showValue={false}
                     onChange={(val) => {
                       const next = cloneProfile(profile);
-                      if (!next.light.color) next.light.color = { red: 255, green: 255, blue: 255 };
-                      next.light.color[ch] = Math.round(val);
+                      next.light.color![ch] = Math.round(val);
                       onChange(next);
                     }}
                   />
@@ -783,11 +750,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   <ButtonItem
                     layout="below"
                     disabled={Boolean(busy) || !state.presence.usbConnected}
-                    onClick={() =>
-                      onWriteLibraryToSlot
-                        ? onWriteLibraryToSlot(slot)
-                        : saveSlot(slot, profile, profile.id)
-                    }
+                    onClick={() => onWriteLibraryToSlot?.(slot)}
                   >
                     Write to Controller Slot {slot}
                   </ButtonItem>
