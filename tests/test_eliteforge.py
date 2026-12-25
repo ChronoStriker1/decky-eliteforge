@@ -389,6 +389,18 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(key.buttons.get(RemappableControl.RIGHT_TRIGGER), Assignment.from_key(KeyboardKey(0x09)))
         self.assertEqual(KeyboardKey(0x09).label, "F")
 
+    def test_decode_trigger_shift_with_keyboard_flag(self) -> None:
+        normal = bytearray(Captured.RIGHT_TRIGGER_F)
+        normal[RemappableControl.LEFT_TRIGGER.mapping_offset] = MappingLayout.CODE_SHIFT
+        shift_page = bytearray(Captured.RESTORED_DEFAULT)
+        shift_page[RemappableControl.LEFT_TRIGGER.mapping_offset] = MappingLayout.CODE_SHIFT
+
+        decoded = ProfileCodec.decode(Captured.slot(normal=bytes(normal), shift=bytes(shift_page)), name="x")
+        self.assertEqual(decoded.buttons.get(RemappableControl.LEFT_TRIGGER), Assignment.shift())
+        self.assertEqual(decoded.buttons.get(RemappableControl.RIGHT_TRIGGER), Assignment.from_key(KeyboardKey(0x09)))
+        self.assertEqual(decoded.shift_control, RemappableControl.LEFT_TRIGGER)
+        self.assertEqual(ProfileCodec.encode(decoded).normal_mapping, bytes(normal))
+
     def test_decode_light_and_trigger_range(self) -> None:
         profile = ProfileCodec.decode(Captured.slot(normal=Captured.ORANGE_LIGHT), name="x")
         self.assertEqual(profile.light.brightness, 45)

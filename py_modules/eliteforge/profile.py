@@ -605,9 +605,12 @@ class ProfileCodec:
             code = page[control.mapping_offset]
             if code == 0:
                 continue
-            result[control] = (
-                Assignment.from_key(KeyboardKey(code)) if keyboard else cls.assignment_for_code(code)
-            )
+            if code == MappingLayout.CODE_SHIFT:
+                result[control] = Assignment.shift()
+            elif keyboard:
+                result[control] = Assignment.from_key(KeyboardKey(code))
+            else:
+                result[control] = cls.assignment_for_code(code)
         return result
 
     @staticmethod
