@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import glob
 import os
 import pwd
 import sys
 import threading
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 import decky
 
@@ -277,22 +278,27 @@ class Plugin:
             self._emit_threadsafe("elite_capture_changed", {"capturing": False, "reason": reason})
             self._emit_threadsafe("elite_presence", self._presence.to_dict())
 
-    def _open_temp_or_live(self, expected_serial: Optional[str] = None) -> tuple[LinuxEliteUSBController, bool]:
-        """Returns (controller, is_temporary). Must be called with `_usb_lock` held."""
-        if self._live_ctrl is not None and self._live_ctrl.is_open:
-            if expected_serial and self._live_ctrl.serial_number and self._live_ctrl.serial_number != expected_serial:
-                raise ControllerError.different_controller()
-            return self._live_ctrl, False
+    @contextmanager
+    def _open_temp_or_live(self, expected_serial: Optional[str] = None) -> Iterator[tuple[LinuxEliteUSBController, bool]]:
+        with self._usb_lock:
+            if self._live_ctrl is not None and self._live_ctrl.is_open:
+                if expected_serial and self._live_ctrl.serial_number and self._live_ctrl.serial_number != expected_serial:
+                    raise ControllerError.different_controller()
+                yield self._live_ctrl, False
+                return
 
-        ctrl = LinuxEliteUSBController(
-            expected_serial=expected_serial,
-            on_event=self._on_usb_frame,
-        )
-        ctrl.open()
-        if ctrl.device_info is not None:
-            with self._state_lock:
-                self._device_info = ctrl.device_info
-        return ctrl, True
+            ctrl = LinuxEliteUSBController(
+                expected_serial=expected_serial,
+                on_event=self._on_usb_frame,
+            )
+            ctrl.open()
+            if ctrl.device_info is not None:
+                with self._state_lock:
+                    self._device_info = ctrl.device_info
+            try:
+                yield ctrl, True
+            finally:
+                ctrl.close()
 
     def _wait_for_default_profile(self, ctrl: LinuxEliteUSBController) -> None:
         slot = ctrl.session.probe_active_slot()
@@ -368,23 +374,18 @@ class Plugin:
 
     async def read_controller(self) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
-            with self._usb_lock:
-                ctrl, is_temp = self._open_temp_or_live()
-                try:
-                    name = ctrl.session.read_name()
-                    active = ctrl.session.probe_active_slot()
-                    slots: dict[int, EliteProfile] = {}
-                    blank: set[int] = set()
-                    for slot in (1, 2, 3):
-                        pages = ctrl.session.read_slot(slot)
-                        if pages.is_blank:
-                            blank.add(slot)
-                        slots[slot] = ProfileCodec.decode(pages, name=f"Profile {slot}")
-                    serial = ctrl.serial_number
-                    info = ctrl.device_info
-                finally:
-                    if is_temp:
-                        ctrl.close()
+            with self._open_temp_or_live() as (ctrl, _):
+                name = ctrl.session.read_name()
+                active = ctrl.session.probe_active_slot()
+                slots: dict[int, EliteProfile] = {}
+                blank: set[int] = set()
+                for slot in (1, 2, 3):
+                    pages = ctrl.session.read_slot(slot)
+                    if pages.is_blank:
+                        blank.add(slot)
+                    slots[slot] = ProfileCodec.decode(pages, name=f"Profile {slot}")
+                serial = ctrl.serial_number
+                info = ctrl.device_info
 
             with self._state_lock:
                 self._controller_name = name
@@ -428,15 +429,10 @@ class Plugin:
                 return _err(str(err), "unsupportedAssignment")
             expected_serial = self._slots_serial if library_id is None else None
 
-            with self._usb_lock:
-                ctrl, is_temp = self._open_temp_or_live(expected_serial=expected_serial)
-                try:
-                    self._wait_for_default_profile(ctrl)
-                    ctrl.session.write_slot(slot_num, pages)
-                    serial = ctrl.serial_number
-                finally:
-                    if is_temp:
-                        ctrl.close()
+            with self._open_temp_or_live(expected_serial=expected_serial) as (ctrl, _):
+                self._wait_for_default_profile(ctrl)
+                ctrl.session.write_slot(slot_num, pages)
+                serial = ctrl.serial_number
 
             saved_profile = ProfileCodec.decode(pages, name=f"Profile {slot_num}")
             with self._state_lock:
@@ -478,24 +474,19 @@ class Plugin:
     async def reset_all_slots(self, recommended_dead_zone: bool = True) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
             expected_serial = self._slots_serial
-            with self._usb_lock:
-                ctrl, is_temp = self._open_temp_or_live(expected_serial=expected_serial)
-                try:
-                    self._wait_for_default_profile(ctrl)
-                    updated: dict[int, EliteProfile] = {}
-                    for slot_num in (1, 2, 3):
-                        profile = (
-                            EliteProfile.factory_default(name=f"Profile {slot_num}")
-                            if recommended_dead_zone
-                            else ProfileCodec.decode(SlotPages.factory_default(), name=f"Profile {slot_num}")
-                        )
-                        pages = ProfileCodec.encode(profile)
-                        ctrl.session.write_slot(slot_num, pages)
-                        updated[slot_num] = ProfileCodec.decode(pages, name=f"Profile {slot_num}")
-                    serial = ctrl.serial_number
-                finally:
-                    if is_temp:
-                        ctrl.close()
+            with self._open_temp_or_live(expected_serial=expected_serial) as (ctrl, _):
+                self._wait_for_default_profile(ctrl)
+                updated: dict[int, EliteProfile] = {}
+                for slot_num in (1, 2, 3):
+                    profile = (
+                        EliteProfile.factory_default(name=f"Profile {slot_num}")
+                        if recommended_dead_zone
+                        else ProfileCodec.decode(SlotPages.factory_default(), name=f"Profile {slot_num}")
+                    )
+                    pages = ProfileCodec.encode(profile)
+                    ctrl.session.write_slot(slot_num, pages)
+                    updated[slot_num] = ProfileCodec.decode(pages, name=f"Profile {slot_num}")
+                serial = ctrl.serial_number
 
             lib = self._get_library()
             for slot_num in (1, 2, 3):
@@ -519,14 +510,9 @@ class Plugin:
 
     async def write_controller_name(self, name: str) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
-            with self._usb_lock:
-                ctrl, is_temp = self._open_temp_or_live()
-                try:
-                    self._wait_for_default_profile(ctrl)
-                    stored = ctrl.session.write_name(str(name))
-                finally:
-                    if is_temp:
-                        ctrl.close()
+            with self._open_temp_or_live() as (ctrl, _):
+                self._wait_for_default_profile(ctrl)
+                stored = ctrl.session.write_name(str(name))
             with self._state_lock:
                 self._controller_name = stored
             return _ok({"controllerName": stored})
@@ -543,15 +529,10 @@ class Plugin:
     ) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
             dur = max(0.05, min(int(duration_ms), 2500) / 1000.0)
-            with self._usb_lock:
-                ctrl, is_temp = self._open_temp_or_live()
-                try:
-                    ctrl.session.rumble(int(left_grip), int(right_grip), int(left_trigger), int(right_trigger))
-                    time.sleep(dur)
-                    ctrl.session.rumble(0, 0, 0, 0)
-                finally:
-                    if is_temp:
-                        ctrl.close()
+            with self._open_temp_or_live() as (ctrl, _):
+                ctrl.session.rumble(int(left_grip), int(right_grip), int(left_trigger), int(right_trigger))
+                time.sleep(dur)
+                ctrl.session.rumble(0, 0, 0, 0)
             return _ok()
 
         return await self._run("test_rumble", _work)
@@ -566,16 +547,11 @@ class Plugin:
             rgb = RGBColor.from_dict(color_dict) if isinstance(color_dict, dict) else RGBColor(255, 255, 255)
             scaled = rgb.scaled(int(brightness))
             dur = max(0.2, min(int(duration_ms), 6000) / 1000.0)
-            with self._usb_lock:
-                ctrl, is_temp = self._open_temp_or_live()
-                try:
-                    ctrl.session.preview_light(scaled)
-                    if is_temp:
-                        time.sleep(dur)
-                        ctrl.session.end_light_preview()
-                finally:
-                    if is_temp:
-                        ctrl.close()
+            with self._open_temp_or_live() as (ctrl, is_temp):
+                ctrl.session.preview_light(scaled)
+                if is_temp:
+                    time.sleep(dur)
+                    ctrl.session.end_light_preview()
             return _ok()
 
         return await self._run("preview_light", _work)
@@ -644,14 +620,9 @@ class Plugin:
     async def read_calibrations(self) -> dict[str, Any]:
         def _work() -> dict[str, Any]:
             readings: dict[str, dict[str, Any]] = {}
-            with self._usb_lock:
-                ctrl, is_temp = self._open_temp_or_live()
-                try:
-                    for target in CalibrationTarget:
-                        readings[target.key] = ctrl.session.read_calibration(target).to_dict()
-                finally:
-                    if is_temp:
-                        ctrl.close()
+            with self._open_temp_or_live() as (ctrl, _):
+                for target in CalibrationTarget:
+                    readings[target.key] = ctrl.session.read_calibration(target).to_dict()
             with self._state_lock:
                 self._calibrations = readings
             return _ok({"calibrations": readings})
@@ -663,13 +634,8 @@ class Plugin:
 
         def _work() -> dict[str, Any]:
             target = CalibrationTarget.from_key(target_key)
-            with self._usb_lock:
-                ctrl, is_temp = self._open_temp_or_live()
-                try:
-                    reading = ctrl.session.read_calibration(target).to_dict()
-                finally:
-                    if is_temp:
-                        ctrl.close()
+            with self._open_temp_or_live() as (ctrl, _):
+                reading = ctrl.session.read_calibration(target).to_dict()
             with self._state_lock:
                 self._calibrations[target.key] = reading
             emitted.append((target.key, reading))
