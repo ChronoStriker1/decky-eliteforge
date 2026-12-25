@@ -187,7 +187,7 @@ class PluginBackendTests(unittest.TestCase):
                 return types.SimpleNamespace(st_uid=1000, st_gid=1000)
             return real_stat(path, *args, **kwargs)  # type: ignore[arg-type]
 
-        def fake_chown(path: str, uid: int, gid: int) -> None:
+        def fake_lchown(path: str, uid: int, gid: int) -> None:
             chown_calls.append((path, uid, gid))
 
         async def run() -> None:
@@ -196,13 +196,93 @@ class PluginBackendTests(unittest.TestCase):
             with (
                 mock.patch("os.geteuid", return_value=0),
                 mock.patch("os.stat", side_effect=fake_stat),
-                mock.patch("os.chown", side_effect=fake_chown),
+                mock.patch("os.lchown", side_effect=fake_lchown),
             ):
                 exported = await self.plugin.library_export_file(created["profile"])
             self.assertTrue(exported["ok"])
             export_dir = os.path.join(self.tmp.name, "EliteForgeProfiles")
             self.assertIn((export_dir, 1000, 1000), chown_calls)
             self.assertIn((exported["path"], 1000, 1000), chown_calls)
+
+        asyncio.run(run())
+
+    def test_ownership_only_for_created_items_and_never_follows_symlinks(self) -> None:
+        import decky
+
+        lchown_calls: list[tuple[str, int, int]] = []
+        chown_calls: list[tuple[str, int, int]] = []
+
+        def fake_lchown(path: str, uid: int, gid: int) -> None:
+            lchown_calls.append((path, uid, gid))
+
+        def fake_chown(path: str, uid: int, gid: int, *args: object, **kwargs: object) -> None:
+            chown_calls.append((path, uid, gid))
+
+        decky.DECKY_USER = "deck"  # type: ignore[attr-defined]
+        fake_pw = types.SimpleNamespace(pw_uid=1000, pw_gid=1000)
+
+        async def run() -> None:
+            with (
+                mock.patch("os.geteuid", return_value=0),
+                mock.patch("pwd.getpwnam", return_value=fake_pw),
+                mock.patch("os.lchown", side_effect=fake_lchown),
+                mock.patch("os.chown", side_effect=fake_chown),
+            ):
+                created = await self.plugin.library_create("Alpha")
+                self.assertTrue(created["ok"])
+                settings_dir = os.path.join(self.tmp.name, "settings")
+                self.assertIn((settings_dir, 1000, 1000), lchown_calls)
+                self.assertTrue(any(p.startswith(settings_dir + os.sep) for p, _, _ in lchown_calls))
+                self.assertEqual(chown_calls, [])
+
+                lchown_calls.clear()
+                created2 = await self.plugin.library_create("Beta")
+                self.assertTrue(created2["ok"])
+                self.assertNotIn((settings_dir, 1000, 1000), lchown_calls)
+
+                lchown_calls.clear()
+                exported = await self.plugin.library_export_file(created["profile"])
+                self.assertTrue(exported["ok"])
+                export_dir = os.path.join(self.tmp.name, "EliteForgeProfiles")
+                self.assertEqual(lchown_calls, [(export_dir, 1000, 1000), (exported["path"], 1000, 1000)])
+
+                lchown_calls.clear()
+                reexported = await self.plugin.library_export_file(created["profile"])
+                self.assertTrue(reexported["ok"])
+                self.assertEqual(lchown_calls, [])
+
+                lchown_calls.clear()
+                exported2 = await self.plugin.library_export_file(created2["profile"])
+                self.assertTrue(exported2["ok"])
+                self.assertEqual(lchown_calls, [(exported2["path"], 1000, 1000)])
+
+                outside = tempfile.TemporaryDirectory()
+                try:
+                    outside_file = os.path.join(outside.name, "target.txt")
+                    with open(outside_file, "w", encoding="utf-8") as f:
+                        f.write("keep")
+                    symlink_file = os.path.join(export_dir, "Link.elitesetup")
+                    os.symlink(outside_file, symlink_file)
+                    link_prof = dict(created["profile"])
+                    link_prof["name"] = "Link"
+                    lchown_calls.clear()
+                    res_link = await self.plugin.library_export_file(link_prof)
+                    self.assertFalse(res_link["ok"])
+                    self.assertEqual(lchown_calls, [])
+                    with open(outside_file, "r", encoding="utf-8") as f:
+                        self.assertEqual(f.read(), "keep")
+
+                    outside_dir = os.path.join(outside.name, "extdir")
+                    os.mkdir(outside_dir)
+                    import shutil
+
+                    shutil.rmtree(export_dir)
+                    os.symlink(outside_dir, export_dir)
+                    lchown_calls.clear()
+                    await self.plugin.library_export_file(created["profile"])
+                    self.assertEqual(lchown_calls, [])
+                finally:
+                    outside.cleanup()
 
         asyncio.run(run())
 

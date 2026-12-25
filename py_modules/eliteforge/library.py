@@ -6,15 +6,35 @@ from datetime import datetime, timezone
 import json
 import os
 import shutil
-from typing import Optional
+import tempfile
+from typing import Callable, Optional
 import uuid
 
 from .profile import EliteProfile
 
 
+def makedirs_owned(path: str, on_create: Optional[Callable[[str], None]] = None) -> None:
+    missing: list[str] = []
+    cur = os.path.abspath(path)
+    while cur and not os.path.lexists(cur):
+        missing.append(cur)
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    for directory in reversed(missing):
+        try:
+            os.mkdir(directory)
+        except FileExistsError:
+            continue
+        if on_create is not None:
+            on_create(directory)
+
+
 class ProfileLibrary:
-    def __init__(self, settings_dir: str) -> None:
+    def __init__(self, settings_dir: str, on_create: Optional[Callable[[str], None]] = None) -> None:
         self.settings_dir = settings_dir
+        self._on_create = on_create
         self.file_path = os.path.join(settings_dir, "profiles.json")
         self.profiles: list[EliteProfile] = []
         self.slot_assignments: dict[int, str] = {}
@@ -40,20 +60,37 @@ class ProfileLibrary:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
             backup = os.path.join(self.settings_dir, f"profiles.unreadable-{stamp}.json")
             try:
-                shutil.copy2(self.file_path, backup)
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                fd = os.open(backup, flags, 0o644)
+                with open(self.file_path, "rb") as src, os.fdopen(fd, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                if self._on_create is not None:
+                    self._on_create(backup)
             except OSError:
                 pass
 
     def save(self) -> None:
-        os.makedirs(self.settings_dir, exist_ok=True)
+        makedirs_owned(self.settings_dir, self._on_create)
         payload = {
             "profiles": [p.to_dict() for p in self.profiles],
             "slotAssignments": {str(k): v for k, v in self.slot_assignments.items()},
         }
-        tmp_path = self.file_path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, sort_keys=True)
-        os.replace(tmp_path, self.file_path)
+        fd, tmp_path = tempfile.mkstemp(dir=self.settings_dir, prefix="profiles.", suffix=".tmp")
+        try:
+            os.fchmod(fd, 0o644)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, sort_keys=True)
+            if self._on_create is not None:
+                self._on_create(tmp_path)
+            os.replace(tmp_path, self.file_path)
+        except Exception:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
 
     def get(self, profile_id: str) -> Optional[EliteProfile]:
         for p in self.profiles:

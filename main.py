@@ -21,7 +21,7 @@ if _PY_MODULES not in sys.path:
 from eliteforge.calibration import CalibrationTarget
 from eliteforge.gip import GIPCommand, GIPFrame
 from eliteforge.input_state import BatteryStatus, DeviceInfo, InputButton, InputState
-from eliteforge.library import ProfileLibrary
+from eliteforge.library import ProfileLibrary, makedirs_owned
 from eliteforge.profile import EliteProfile, ProfileCodec, RGBColor, SlotPages
 from eliteforge.session import ControllerError
 from eliteforge.stick_check import StickCheck, TriggerCheck
@@ -81,15 +81,26 @@ class Plugin:
     def _get_library(self) -> ProfileLibrary:
         if self._library is None:
             settings_dir = getattr(decky, "DECKY_PLUGIN_SETTINGS_DIR", os.path.join(_PLUGIN_DIR, "settings"))
-            self._library = ProfileLibrary(settings_dir)
+            self._library = ProfileLibrary(settings_dir, on_create=self._chown_to_user)
         return self._library
 
     def _export_dir(self) -> str:
         home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
         return os.path.join(home, "EliteForgeProfiles")
 
+    def _is_in_user_home(self, path: str) -> bool:
+        home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
+        try:
+            real_home = os.path.realpath(home)
+            real_parent = os.path.realpath(os.path.dirname(os.path.abspath(path)))
+            return os.path.commonpath([real_home, real_parent]) == real_home
+        except ValueError:
+            return False
+
     def _chown_to_user(self, path: str) -> None:
         if os.geteuid() != 0:
+            return
+        if not self._is_in_user_home(path):
             return
         uid: Optional[int] = None
         gid: Optional[int] = None
@@ -109,7 +120,7 @@ class Plugin:
                 return
         if uid != 0 or gid != 0:
             try:
-                os.chown(path, uid, gid)
+                os.lchown(path, uid, gid)
             except OSError:
                 pass
 
@@ -782,13 +793,25 @@ class Plugin:
             lib = self._get_library()
             profile = EliteProfile.from_dict(profile_dict)
             export_dir = self._export_dir()
-            os.makedirs(export_dir, exist_ok=True)
-            self._chown_to_user(export_dir)
+            makedirs_owned(export_dir, self._chown_to_user)
             safe_name = "".join(c if c.isalnum() or c in ("-", "_", " ") else "_" for c in profile.name).strip() or "profile"
             path = os.path.join(export_dir, f"{safe_name}.elitesetup")
-            with open(path, "w", encoding="utf-8") as f:
+            create_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            if hasattr(os, "O_NOFOLLOW"):
+                create_flags |= os.O_NOFOLLOW
+            created = False
+            try:
+                fd = os.open(path, create_flags, 0o644)
+                created = True
+            except FileExistsError:
+                open_flags = os.O_WRONLY | os.O_TRUNC
+                if hasattr(os, "O_NOFOLLOW"):
+                    open_flags |= os.O_NOFOLLOW
+                fd = os.open(path, open_flags)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(lib.export_profile_json(profile))
-            self._chown_to_user(path)
+            if created:
+                self._chown_to_user(path)
             return _ok({"path": path})
         except Exception as err:
             return _err(str(err))
