@@ -328,26 +328,6 @@ class EliteProfile:
     light: LightSettings = field(default_factory=LightSettings)
     base_pages: SlotPages = field(default_factory=SlotPages.factory_default)
 
-    @property
-    def has_default_settings(self) -> bool:
-        return (
-            not self.buttons
-            and not self.shift_buttons
-            and self.left_stick == StickSettings.recommended()
-            and self.right_stick == StickSettings.recommended()
-            and self.left_trigger == TriggerSettings()
-            and self.right_trigger == TriggerSettings()
-            and self.vibration == VibrationSettings()
-            and self.light == LightSettings()
-        )
-
-    @property
-    def shift_control(self) -> Optional[RemappableControl]:
-        for control in RemappableControl:
-            if self.buttons.get(control) == Assignment.shift():
-                return control
-        return None
-
     @classmethod
     def factory_default(cls, name: str = "New profile") -> "EliteProfile":
         return cls(
@@ -370,8 +350,6 @@ class EliteProfile:
             "vibration": self.vibration.to_dict(),
             "light": self.light.to_dict(),
             "basePages": self.base_pages.to_dict(),
-            "hasDefaultSettings": self.has_default_settings,
-            "shiftControl": self.shift_control.value if self.shift_control else None,
         }
 
     @classmethod

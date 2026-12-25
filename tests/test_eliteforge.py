@@ -378,7 +378,7 @@ class CodecTests(unittest.TestCase):
             Captured.slot(normal=Captured.PADDLE_SHIFT_NORMAL, shift=Captured.PADDLE_SHIFT_SHIFT),
             name="x",
         )
-        self.assertEqual(shift.shift_control, RemappableControl.PADDLE_UPPER_RIGHT)
+        self.assertEqual(shift.buttons.get(RemappableControl.PADDLE_UPPER_RIGHT), Assignment.shift())
         self.assertEqual(shift.shift_buttons.get(RemappableControl.PADDLE_UPPER_RIGHT), Assignment.shift())
 
         key = ProfileCodec.decode(Captured.slot(normal=Captured.RIGHT_TRIGGER_F), name="x")
@@ -393,7 +393,6 @@ class CodecTests(unittest.TestCase):
         decoded = ProfileCodec.decode(Captured.slot(normal=bytes(normal), shift=bytes(shift_page)), name="x")
         self.assertEqual(decoded.buttons.get(RemappableControl.LEFT_TRIGGER), Assignment.shift())
         self.assertEqual(decoded.buttons.get(RemappableControl.RIGHT_TRIGGER), Assignment.from_key(KeyboardKey(0x09)))
-        self.assertEqual(decoded.shift_control, RemappableControl.LEFT_TRIGGER)
         self.assertEqual(ProfileCodec.encode(decoded).normal_mapping, bytes(normal))
 
     def test_decode_light_and_trigger_range(self) -> None:
@@ -524,7 +523,7 @@ class CodecTests(unittest.TestCase):
         profile = EliteProfile.factory_default()
         profile.buttons[RemappableControl.LEFT_BUMPER] = Assignment.shift()
         profile.shift_buttons[RemappableControl.LEFT_BUMPER] = Assignment.shift()
-        self.assertEqual(profile.shift_control, RemappableControl.LEFT_BUMPER)
+        self.assertEqual(profile.buttons.get(RemappableControl.LEFT_BUMPER), Assignment.shift())
         self.assertEqual(profile.shift_buttons.get(RemappableControl.LEFT_BUMPER), Assignment.shift())
         pages = ProfileCodec.encode(profile)
         self.assertEqual(pages.normal_mapping[RemappableControl.LEFT_BUMPER.mapping_offset], MappingLayout.CODE_SHIFT)
@@ -532,7 +531,7 @@ class CodecTests(unittest.TestCase):
 
         profile.buttons.pop(RemappableControl.LEFT_BUMPER, None)
         profile.shift_buttons.pop(RemappableControl.LEFT_BUMPER, None)
-        self.assertIsNone(profile.shift_control)
+        self.assertNotIn(RemappableControl.LEFT_BUMPER, profile.buttons)
         self.assertNotIn(RemappableControl.LEFT_BUMPER, profile.shift_buttons)
 
     def test_defaults_use_recommended_dead_zone(self) -> None:
@@ -540,12 +539,11 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(profile.left_stick.dead_zone, 28)
         self.assertEqual(profile.right_stick.dead_zone, 28)
         self.assertEqual(profile.left_stick.preset, CurvePreset.STANDARD)
-        self.assertTrue(profile.has_default_settings)
         pages = ProfileCodec.encode(profile)
         self.assertEqual(pages.normal_curves[1:3], bytes([28, 0]))
         self.assertEqual(pages.normal_curves[13:15], bytes([28, 0]))
-        self.assertTrue(ProfileCodec.decode(pages, name="x").has_default_settings)
-        self.assertFalse(ProfileCodec.decode(SlotPages.factory_default(), name="x").has_default_settings)
+        self.assertEqual(ProfileCodec.decode(pages, name="x").left_stick.dead_zone, 28)
+        self.assertEqual(ProfileCodec.decode(SlotPages.factory_default(), name="x").left_stick.dead_zone, 0)
 
     def test_name_keeps_whole_characters(self) -> None:
         raw = ControllerSession.encode_name("ABCDEFGHIJKLMN😀")
