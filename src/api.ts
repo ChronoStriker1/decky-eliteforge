@@ -16,7 +16,16 @@ export interface RpcBase {
 
 export const api = {
   getState: callable<[], ({ ok: true } & PluginStateSnapshot) | { ok: false; error?: string; code?: string }>("get_state"),
-  readController: callable<[], RpcBase & Partial<PluginStateSnapshot>>("read_controller"),
+  readController: callable<
+    [],
+    | ({
+        ok: true;
+      } & Pick<
+        PluginStateSnapshot,
+        "presence" | "deviceInfo" | "battery" | "controllerName" | "activeSlot" | "slots" | "blankSlots"
+      >)
+    | { ok: false; error?: string; code?: string }
+  >("read_controller"),
   writeSlot: callable<
     [number, EliteProfile, string | null],
     RpcBase & { slot?: number; profile?: EliteProfile; blankSlots?: number[]; library?: ProfileLibraryState }

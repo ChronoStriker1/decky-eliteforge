@@ -238,20 +238,10 @@ export const EliteProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setError(res.error ?? "Failed to read controller.");
         return false;
       }
-      setState((prev) => ({
-        ...prev,
-        presence: res.presence ?? prev.presence,
-        deviceInfo: res.deviceInfo ?? prev.deviceInfo,
-        battery: res.battery ?? prev.battery,
-        controllerName: res.controllerName ?? prev.controllerName,
-        activeSlot: res.activeSlot !== undefined ? res.activeSlot : prev.activeSlot,
-        slots: res.slots ?? prev.slots,
-        blankSlots: res.blankSlots ?? prev.blankSlots,
-      }));
-      if (res.slots) {
-        setSharedSlots(() => res.slots!);
-        syncDraftsFromSlots(res.slots, true);
-      }
+      const { ok: _ok, ...snapshot } = res;
+      setState((prev) => ({ ...prev, ...snapshot }));
+      setSharedSlots(() => snapshot.slots);
+      syncDraftsFromSlots(snapshot.slots, true);
       toast("EliteForge", "Loaded all 3 controller profiles");
       return true;
     } finally {
