@@ -178,6 +178,34 @@ class PluginBackendTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_library_export_file_chowns_dir_and_file_when_root(self) -> None:
+        real_stat = os.stat
+        chown_calls: list[tuple[str, int, int]] = []
+
+        def fake_stat(path: object, *args: object, **kwargs: object) -> object:
+            if path == self.tmp.name:
+                return types.SimpleNamespace(st_uid=1000, st_gid=1000)
+            return real_stat(path, *args, **kwargs)  # type: ignore[arg-type]
+
+        def fake_chown(path: str, uid: int, gid: int) -> None:
+            chown_calls.append((path, uid, gid))
+
+        async def run() -> None:
+            created = await self.plugin.library_create("Export Owner Test")
+            self.assertTrue(created["ok"])
+            with (
+                mock.patch("os.geteuid", return_value=0),
+                mock.patch("os.stat", side_effect=fake_stat),
+                mock.patch("os.chown", side_effect=fake_chown),
+            ):
+                exported = await self.plugin.library_export_file(created["profile"])
+            self.assertTrue(exported["ok"])
+            export_dir = os.path.join(self.tmp.name, "EliteForgeProfiles")
+            self.assertIn((export_dir, 1000, 1000), chown_calls)
+            self.assertIn((exported["path"], 1000, 1000), chown_calls)
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main()

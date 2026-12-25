@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import glob
 import os
+import pwd
 import sys
 import threading
 import time
@@ -86,6 +87,31 @@ class Plugin:
     def _export_dir(self) -> str:
         home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
         return os.path.join(home, "EliteForgeProfiles")
+
+    def _chown_to_user(self, path: str) -> None:
+        if os.geteuid() != 0:
+            return
+        uid: Optional[int] = None
+        gid: Optional[int] = None
+        user = getattr(decky, "DECKY_USER", None)
+        if isinstance(user, str) and user:
+            try:
+                pw = pwd.getpwnam(user)
+                uid, gid = pw.pw_uid, pw.pw_gid
+            except KeyError:
+                pass
+        if uid is None or gid is None:
+            home = getattr(decky, "DECKY_USER_HOME", os.path.expanduser("~"))
+            try:
+                st = os.stat(home)
+                uid, gid = st.st_uid, st.st_gid
+            except OSError:
+                return
+        if uid != 0 or gid != 0:
+            try:
+                os.chown(path, uid, gid)
+            except OSError:
+                pass
 
     def _emit_threadsafe(self, event: str, payload: dict[str, Any]) -> None:
         loop = self._loop
@@ -757,10 +783,12 @@ class Plugin:
             profile = EliteProfile.from_dict(profile_dict)
             export_dir = self._export_dir()
             os.makedirs(export_dir, exist_ok=True)
+            self._chown_to_user(export_dir)
             safe_name = "".join(c if c.isalnum() or c in ("-", "_", " ") else "_" for c in profile.name).strip() or "profile"
             path = os.path.join(export_dir, f"{safe_name}.elitesetup")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(lib.export_profile_json(profile))
+            self._chown_to_user(path)
             return _ok({"path": path})
         except Exception as err:
             return _err(str(err))
