@@ -579,6 +579,7 @@ class Plugin:
         except ControllerError as err:
             return _err(err.message, err.code)
         except Exception as err:
+            decky.logger.exception("test_rumble failed")
             return _err(str(err))
 
     async def preview_light(
@@ -608,6 +609,7 @@ class Plugin:
         except ControllerError as err:
             return _err(err.message, err.code)
         except Exception as err:
+            decky.logger.exception("preview_light failed")
             return _err(str(err))
 
     # --- Live Capture Mode ---
@@ -697,6 +699,7 @@ class Plugin:
         except ControllerError as err:
             return _err(err.message, err.code)
         except Exception as err:
+            decky.logger.exception("read_calibrations failed")
             return _err(str(err))
 
     async def calibration_read(self, target_key: str) -> dict[str, Any]:
@@ -718,6 +721,7 @@ class Plugin:
         except ControllerError as err:
             return _err(err.message, err.code)
         except Exception as err:
+            decky.logger.exception("calibration_read failed")
             return _err(str(err))
 
     async def calibration_start(self, target_key: str) -> dict[str, Any]:
@@ -751,6 +755,7 @@ class Plugin:
         except ControllerError as err:
             return _err(err.message, err.code)
         except Exception as err:
+            decky.logger.exception("calibration_start failed")
             return _err(str(err))
 
     async def calibration_pulse(self, strength: int = 10, duration_ms: int = 300) -> dict[str, Any]:

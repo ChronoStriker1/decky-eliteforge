@@ -395,6 +395,38 @@ class PluginBackendTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_unexpected_rpc_errors_log_exception_in_all_usb_rpcs(self) -> None:
+        import decky
+        import main
+
+        class ExplodingUSBController:
+            def __init__(self, **kwargs: object) -> None:
+                pass
+
+            def open(self) -> None:
+                raise RuntimeError("boom")
+
+        async def run() -> None:
+            calls = [
+                ("test_rumble", lambda: self.plugin.test_rumble()),
+                ("preview_light", lambda: self.plugin.preview_light()),
+                ("read_calibrations", lambda: self.plugin.read_calibrations()),
+                ("calibration_read", lambda: self.plugin.calibration_read("leftStick")),
+                ("calibration_start", lambda: self.plugin.calibration_start("leftStick")),
+            ]
+            with (
+                mock.patch.object(main, "LinuxEliteUSBController", ExplodingUSBController),
+                mock.patch.object(decky.logger, "exception") as log_exc,
+            ):
+                for name, fn in calls:
+                    log_exc.reset_mock()
+                    res = await fn()
+                    self.assertFalse(res["ok"], name)
+                    self.assertEqual(res["error"], "boom", name)
+                    log_exc.assert_called_once()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main()
