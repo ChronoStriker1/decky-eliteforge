@@ -287,7 +287,12 @@ export function cloneProfile(p: EliteProfile): EliteProfile {
 
 export function getAssignment(profile: EliteProfile, control: RemappableControlKey, shift: boolean): Assignment {
   const layer = shift ? profile.shiftButtons : profile.buttons;
-  return layer[control] ?? { kind: "standard" };
+  const asgn = layer[control];
+  if (!asgn) return { kind: "standard" };
+  if ((control === "leftTrigger" || control === "rightTrigger") && asgn.kind === "disabled") {
+    return { kind: "standard" };
+  }
+  return asgn;
 }
 
 export function getShiftControl(profile: EliteProfile): RemappableControlKey | null {

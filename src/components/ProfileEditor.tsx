@@ -84,9 +84,11 @@ function decodeAssignmentOption(val: string): Assignment {
 function buildOptionsForControl(ctrl: ControlMeta): DropdownOption[] {
   const opts: DropdownOption[] = [
     { data: "standard", label: `Default (${ctrl.defaultOutputLabel})` },
-    { data: "disabled", label: "Unmapped (Off)" },
-    { data: "shift", label: "Shift Modifier" },
   ];
+  if (ctrl.group !== "triggers") {
+    opts.push({ data: "disabled", label: "Unmapped (Off)" });
+  }
+  opts.push({ data: "shift", label: "Shift Modifier" });
   if (ctrl.group === "triggers") {
     for (const k of TRIGGER_KEYBOARD_KEYS) {
       opts.push({ data: `key:${k.usage}`, label: `Key: ${k.label}` });

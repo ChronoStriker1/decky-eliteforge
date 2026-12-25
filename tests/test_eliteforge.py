@@ -672,6 +672,31 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(imp.shift_buttons[RemappableControl.LEFT_TRIGGER], Assignment.from_key(KeyboardKey(0x09)))
         self.assertTrue(imp.right_stick.invert_y)
 
+    def test_saved_disabled_trigger_loads_as_default(self) -> None:
+        raw = {
+            "name": "Legacy Disabled Trigger",
+            "buttons": {
+                "leftTrigger": {"kind": "disabled"},
+                "paddleLowerLeft": {"kind": "disabled"},
+            },
+            "shiftButtons": {
+                "rightTrigger": {"disabled": {}},
+            },
+        }
+        loaded = EliteProfile.from_dict(raw)
+        self.assertNotIn(RemappableControl.LEFT_TRIGGER, loaded.buttons)
+        self.assertNotIn(RemappableControl.RIGHT_TRIGGER, loaded.shift_buttons)
+        self.assertEqual(loaded.assignment(RemappableControl.LEFT_TRIGGER), Assignment.standard())
+        self.assertEqual(loaded.assignment(RemappableControl.RIGHT_TRIGGER, shift=True), Assignment.standard())
+        self.assertEqual(loaded.buttons.get(RemappableControl.PADDLE_LOWER_LEFT), Assignment.disabled())
+
+        pages = ProfileCodec.encode(loaded)
+        self.assertEqual(pages.normal_mapping[17], 0x00)
+        self.assertEqual(pages.shift_mapping[18], 0x00)
+
+        loaded.set_assignment(Assignment.disabled(), RemappableControl.LEFT_TRIGGER, shift=False)
+        self.assertNotIn(RemappableControl.LEFT_TRIGGER, loaded.buttons)
+
 
 class SessionTests(unittest.TestCase):
     def make_session(self, sim: SimulatedController) -> ControllerSession:

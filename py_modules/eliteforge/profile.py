@@ -429,7 +429,7 @@ class EliteProfile:
         other_layer = self.buttons if shift else self.shift_buttons
         was_shift = layer.get(control) == Assignment.shift()
 
-        if assignment.kind == "standard":
+        if assignment.kind == "standard" or (control.is_trigger and assignment.kind == "disabled"):
             layer.pop(control, None)
         else:
             layer[control] = assignment
@@ -489,14 +489,14 @@ class EliteProfile:
         for k, v in (data.get("buttons") or {}).items():
             ctrl = RemappableControl(k)
             asgn = Assignment.from_dict(v)
-            if asgn.kind != "standard":
+            if asgn.kind != "standard" and not (ctrl.is_trigger and asgn.kind == "disabled"):
                 buttons[ctrl] = asgn
 
         shift_buttons: dict[RemappableControl, Assignment] = {}
         for k, v in (data.get("shiftButtons") or {}).items():
             ctrl = RemappableControl(k)
             asgn = Assignment.from_dict(v)
-            if asgn.kind != "standard":
+            if asgn.kind != "standard" and not (ctrl.is_trigger and asgn.kind == "disabled"):
                 shift_buttons[ctrl] = asgn
 
         base_pages_raw = data.get("basePages")
