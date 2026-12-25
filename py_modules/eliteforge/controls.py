@@ -401,8 +401,13 @@ class MappingLayout:
     BRIGHTNESS = 44
     COLOR_FLAG = 45  # 0xFF default white, 0x00 custom color
     COLOR = 46  # R, G, B
-    KEYBOARD_FLAGS = 55  # 0x80 when a trigger sends a keyboard key
-    KEYBOARD_FLAG_VALUE = 0x80
+    KEYBOARD_FLAGS = 55  # bit 6 (0x40) for LT, bit 7 (0x80) for RT
+    LEFT_TRIGGER_KEYBOARD_FLAG = 0x40
+    RIGHT_TRIGGER_KEYBOARD_FLAG = 0x80
+    TRIGGER_KEYBOARD_FLAGS = {
+        RemappableControl.LEFT_TRIGGER: LEFT_TRIGGER_KEYBOARD_FLAG,
+        RemappableControl.RIGHT_TRIGGER: RIGHT_TRIGGER_KEYBOARD_FLAG,
+    }
 
     DEFAULT_PAGE = bytes_from_hex(
         "11 05 07 04 06 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 00 00 00 00 00 00 00 00 00 00 00 64 64 64 64 "

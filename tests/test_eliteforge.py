@@ -418,6 +418,95 @@ class CodecTests(unittest.TestCase):
         profile.right_stick.invert_y = True
         self.assertEqual(ProfileCodec.encode(profile).normal_curves, Captured.RIGHT_STICK_INVERTED)
 
+    def test_trigger_keyboard_flags_per_trigger_and_preserve_other_bits(self) -> None:
+        profile = ProfileCodec.decode(SlotPages.factory_default(), name="x")
+        profile.set_assignment(Assignment.from_key(KeyboardKey(0x09)), RemappableControl.RIGHT_TRIGGER, shift=False)
+        rt_only = ProfileCodec.encode(profile).normal_mapping
+        self.assertEqual(rt_only[52:56], bytes_from_hex("00 00 00 80"))
+        self.assertEqual(rt_only, Captured.RIGHT_TRIGGER_F)
+
+        profile = ProfileCodec.decode(SlotPages.factory_default(), name="x")
+        profile.set_assignment(Assignment.from_key(KeyboardKey(0x2C)), RemappableControl.LEFT_TRIGGER, shift=False)
+        lt_only = ProfileCodec.encode(profile).normal_mapping
+        self.assertEqual(lt_only[17], 0x2C)
+        self.assertEqual(lt_only[18], 0x00)
+        self.assertEqual(lt_only[52:56], bytes_from_hex("00 00 00 40"))
+        decoded_lt = ProfileCodec.decode(Captured.slot(normal=lt_only), name="x")
+        self.assertEqual(decoded_lt.buttons, {RemappableControl.LEFT_TRIGGER: Assignment.from_key(KeyboardKey(0x2C))})
+
+        profile.set_assignment(Assignment.from_key(KeyboardKey(0x09)), RemappableControl.RIGHT_TRIGGER, shift=False)
+        both = ProfileCodec.encode(profile).normal_mapping
+        self.assertEqual(both[17], 0x2C)
+        self.assertEqual(both[18], 0x09)
+        self.assertEqual(both[52:56], bytes_from_hex("00 00 00 c0"))
+        decoded_both = ProfileCodec.decode(Captured.slot(normal=both), name="x")
+        self.assertEqual(
+            decoded_both.buttons,
+            {
+                RemappableControl.LEFT_TRIGGER: Assignment.from_key(KeyboardKey(0x2C)),
+                RemappableControl.RIGHT_TRIGGER: Assignment.from_key(KeyboardKey(0x09)),
+            },
+        )
+
+        decoded_both.set_assignment(Assignment.standard(), RemappableControl.LEFT_TRIGGER, shift=False)
+        cleared_lt = ProfileCodec.encode(decoded_both).normal_mapping
+        self.assertEqual(cleared_lt[17], 0x00)
+        self.assertEqual(cleared_lt[18], 0x09)
+        self.assertEqual(cleared_lt[52:56], bytes_from_hex("00 00 00 80"))
+
+        decoded_both = ProfileCodec.decode(Captured.slot(normal=both), name="x")
+        decoded_both.set_assignment(Assignment.standard(), RemappableControl.RIGHT_TRIGGER, shift=False)
+        cleared_rt = ProfileCodec.encode(decoded_both).normal_mapping
+        self.assertEqual(cleared_rt[17], 0x2C)
+        self.assertEqual(cleared_rt[18], 0x00)
+        self.assertEqual(cleared_rt[52:56], bytes_from_hex("00 00 00 40"))
+
+        base = bytearray(Captured.RESTORED_DEFAULT)
+        base[52:56] = bytes_from_hex("01 23 45 3f")
+        prof = ProfileCodec.decode(Captured.slot(normal=bytes(base)), name="x")
+        prof.set_assignment(Assignment.from_key(KeyboardKey(0x2C)), RemappableControl.LEFT_TRIGGER, shift=False)
+        self.assertEqual(ProfileCodec.encode(prof).normal_mapping[52:56], bytes_from_hex("01 23 45 7f"))
+        prof.set_assignment(Assignment.from_key(KeyboardKey(0x09)), RemappableControl.RIGHT_TRIGGER, shift=False)
+        self.assertEqual(ProfileCodec.encode(prof).normal_mapping[52:56], bytes_from_hex("01 23 45 ff"))
+        prof.set_assignment(Assignment.standard(), RemappableControl.LEFT_TRIGGER, shift=False)
+        self.assertEqual(ProfileCodec.encode(prof).normal_mapping[52:56], bytes_from_hex("01 23 45 bf"))
+        prof.set_assignment(Assignment.standard(), RemappableControl.RIGHT_TRIGGER, shift=False)
+        self.assertEqual(ProfileCodec.encode(prof).normal_mapping[52:56], bytes_from_hex("01 23 45 3f"))
+
+    def test_legacy_lt_page_with_only_rt_flag_and_saved_library_base_pages(self) -> None:
+        legacy_space = bytearray(Captured.RESTORED_DEFAULT)
+        legacy_space[17] = 0x2C
+        legacy_space[55] = 0x80
+        decoded_space = ProfileCodec.decode(Captured.slot(normal=bytes(legacy_space)), name="x")
+        self.assertEqual(
+            decoded_space.buttons,
+            {RemappableControl.LEFT_TRIGGER: Assignment.from_key(KeyboardKey(0x2C))},
+        )
+        reencoded_space = ProfileCodec.encode(decoded_space).normal_mapping
+        self.assertEqual(reencoded_space[17], 0x2C)
+        self.assertEqual(reencoded_space[18], 0x00)
+        self.assertEqual(reencoded_space[52:56], bytes_from_hex("00 00 00 40"))
+
+        legacy_overlap = bytearray(Captured.RESTORED_DEFAULT)
+        legacy_overlap[17] = 0x09
+        legacy_overlap[55] = 0x80
+        decoded_overlap = ProfileCodec.decode(Captured.slot(normal=bytes(legacy_overlap)), name="x")
+        self.assertEqual(
+            decoded_overlap.buttons,
+            {RemappableControl.LEFT_TRIGGER: Assignment.from_button(GamepadButton.DPAD_DOWN)},
+        )
+        reencoded_overlap = ProfileCodec.encode(decoded_overlap).normal_mapping
+        self.assertEqual(reencoded_overlap[17], 0x09)
+        self.assertEqual(reencoded_overlap[18], 0x00)
+        self.assertEqual(reencoded_overlap[52:56], bytes_from_hex("00 00 00 00"))
+
+        saved_dict = decoded_space.to_dict()
+        reloaded = EliteProfile.from_dict(json.loads(json.dumps(saved_dict)))
+        encoded_lib = ProfileCodec.encode(reloaded).normal_mapping
+        self.assertEqual(encoded_lib[17], 0x2C)
+        self.assertEqual(encoded_lib[18], 0x00)
+        self.assertEqual(encoded_lib[52:56], bytes_from_hex("00 00 00 40"))
+
     def test_trigger_edits_preserve_stick_ranges(self) -> None:
         normal = bytearray(Captured.TRIGGERS_67)
         shift = bytearray(Captured.RESTORED_DEFAULT)

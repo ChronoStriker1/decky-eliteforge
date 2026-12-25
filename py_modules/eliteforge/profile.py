@@ -586,7 +586,7 @@ class ProfileCodec:
     @classmethod
     def decode_assignments(cls, page: bytes) -> dict[RemappableControl, Assignment]:
         result: dict[RemappableControl, Assignment] = {}
-        keyboard = (page[MappingLayout.KEYBOARD_FLAGS] & MappingLayout.KEYBOARD_FLAG_VALUE) != 0
+        keyboard_flags = page[MappingLayout.KEYBOARD_FLAGS]
 
         for idx, control in enumerate(PADDLE_CONTROLS):
             code = page[control.mapping_offset]
@@ -607,7 +607,7 @@ class ProfileCodec:
                 continue
             if code == MappingLayout.CODE_SHIFT:
                 result[control] = Assignment.shift()
-            elif keyboard:
+            elif (keyboard_flags & MappingLayout.TRIGGER_KEYBOARD_FLAGS[control]) != 0:
                 result[control] = Assignment.from_key(KeyboardKey(code))
             else:
                 result[control] = cls.assignment_for_code(code)
@@ -648,17 +648,15 @@ class ProfileCodec:
         assignments: dict[RemappableControl, Assignment],
     ) -> bytearray:
         page = bytearray(base)
-        uses_keyboard = False
         for control in RemappableControl:
             asgn = assignments.get(control, Assignment.standard())
-            if control.is_trigger and asgn.kind == "key":
-                uses_keyboard = True
             page[control.mapping_offset] = cls.code_for_assignment(asgn, control)
-
-        if uses_keyboard:
-            page[MappingLayout.KEYBOARD_FLAGS] |= MappingLayout.KEYBOARD_FLAG_VALUE
-        else:
-            page[MappingLayout.KEYBOARD_FLAGS] &= ~MappingLayout.KEYBOARD_FLAG_VALUE & 0xFF
+            flag = MappingLayout.TRIGGER_KEYBOARD_FLAGS.get(control)
+            if flag is not None:
+                if asgn.kind == "key":
+                    page[MappingLayout.KEYBOARD_FLAGS] |= flag
+                else:
+                    page[MappingLayout.KEYBOARD_FLAGS] &= ~flag & 0xFF
 
         rumble = MappingLayout.RUMBLE_INTENSITY
         page[rumble] = min(profile.vibration.right_grip, 100)
