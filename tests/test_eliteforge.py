@@ -400,8 +400,8 @@ class CodecTests(unittest.TestCase):
         profile = ProfileCodec.decode(Captured.slot(normal=Captured.ORANGE_LIGHT), name="x")
         self.assertEqual(profile.light.brightness, 45)
         self.assertEqual(profile.light.color, RGBColor(0xFF, 0x6D, 0x20))
-        self.assertEqual(profile.left_trigger.range_percent, 67)
-        self.assertEqual(profile.right_trigger.range_percent, 67)
+        self.assertEqual(profile.left_trigger.range, 0xAB)
+        self.assertEqual(profile.right_trigger.range, 0xAB)
 
     def test_edits_produce_accessories_bytes(self) -> None:
         profile = ProfileCodec.decode(SlotPages.factory_default(), name="x")

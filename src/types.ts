@@ -52,7 +52,6 @@ export interface StickSettings {
 
 export interface TriggerSettings {
   range: number;
-  rangePercent?: number;
 }
 
 export interface VibrationSettings {

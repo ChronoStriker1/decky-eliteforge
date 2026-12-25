@@ -449,7 +449,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   showValue={false}
                   onChange={(pct) => {
                     const next = cloneProfile(profile);
-                    next[field] = { range: rangeForPercent(pct), rangePercent: pct };
+                    next[field] = { range: rangeForPercent(pct) };
                     onChange(next);
                   }}
                 />

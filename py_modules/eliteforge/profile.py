@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-import math
 from typing import Optional
 import uuid
 
@@ -20,10 +19,6 @@ from .controls import (
     MappingLayout,
     RemappableControl,
 )
-
-
-def _round_half_up(value: float) -> int:
-    return int(math.floor(value + 0.5))
 
 
 @dataclass(frozen=True)
@@ -200,12 +195,8 @@ class TriggerSettings:
     def __post_init__(self) -> None:
         self.range = max(0, min(int(self.range), 255))
 
-    @property
-    def range_percent(self) -> int:
-        return _round_half_up(self.range / 255.0 * 100.0)
-
     def to_dict(self) -> dict:
-        return {"range": self.range, "rangePercent": self.range_percent}
+        return {"range": self.range}
 
     @classmethod
     def from_dict(cls, data: dict) -> "TriggerSettings":
